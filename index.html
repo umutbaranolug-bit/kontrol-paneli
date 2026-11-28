@@ -2107,8 +2107,11 @@ function chMain(){
     if(ch.kind === 'yemek'){ ch.m += e; chLog('meal', e); }
     else { ch.b += e; chLog('break', e); }
     chCloseBreak(e, ch.kind === 'yemek');   // [ÖZELLİK 3]
+    // Umut (28 Kas): telefon dinlenme değil — 4 dk telefon "gerçek mola" sayılıp bloğu sıfırlıyor, sonraki
+    // telefonsuz molayı kısaltıyordu. Telefon molası süresi ne olursa olsun bloğu bölmez.
+    const wasTel = ch.kind === 'tel';
     chEndTel(e);
-    if(ch.kind === 'yemek' || e > MICRO_BREAK){ ch.run = 0; ch.nb = (ch.nb || 0) + 1; }   // gerçek mola: yeni blok
+    if(ch.kind === 'yemek' || (e > MICRO_BREAK && !wasTel)){ ch.run = 0; ch.nb = (ch.nb || 0) + 1; }   // gerçek mola: yeni blok
     ch.phase='study'; ch.su=0; ch.lam=-1; ch.start=Date.now(); ch.ack=0;
   }
   chSave(); chRender(); chLoop();
@@ -2148,6 +2151,10 @@ function chEndTel(e){
   delete ch.blSave; ch.kind = 'mola';
 }
 const chKeepBl = () => ch.kind === 'tel' && typeof ch.blSave === 'number' ? ch.blSave : ch.bl;
+// Son gerçek moladan beri çalışma (kısa bakışlar ve telefon araları dahil değil, ama bloğu da bölmüyorlar).
+// Sayaç çalışırken ana saat bunu gösterir: telefondan dönünce 0'dan başlamaz.
+function chBlock(){ return (ch.run||0) + (ch.phase === 'study' ? chElapsed() : 0); }
+function fmtL(s){ return s >= 3600 ? Math.floor(s/3600)+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60) : fmt(s); }
 function chMeal(){
   if(ch.phase !== 'break' || ch.kind === 'yemek') return;
   const e = chElapsed();
@@ -2275,7 +2282,7 @@ function chRender(){
   const known = [...new Set([...schedule.map(x=>x.title), ...ch.log.map(x=>x.g), ...Object.values(tagLog).flatMap(o=>Object.keys(o))].filter(Boolean))];
   document.getElementById('chTagList').innerHTML = known.map(t=>`<option value="${esc(t)}">`).join('');
 
-  clock.textContent = ch.phase === 'idle' ? '00:00' : fmt(e);
+  clock.textContent = ch.phase === 'idle' ? '00:00' : fmtL(ch.phase === 'study' ? chBlock() : e);
   fin.style.display = ch.phase === 'idle' ? 'none' : 'inline-block';
   if(ch.phase === 'idle') document.getElementById('chTelBtn').style.display='none';
 
@@ -2283,9 +2290,9 @@ function chRender(){
     badge.textContent = '▤ Çalışıyorum' + (ch.tag ? ' · '+ch.tag : '');
     badge.style.color='var(--teal)'; badge.style.borderColor='var(--teal)';
     clock.style.color='var(--teal)';
-    const pv = recBreak(e);
-    label.textContent = e > 5400 ? '90 dakikayı geçtin — mola şart · önerilen: '+pv.min+' dk'
-      : (e > 1200 ? 'Şimdi mola verirsen önerilen süre: '+pv.min+' dk' : 'Mola için "Mola Ver", günü kapatmak için "Bitir"');
+    const blk = chBlock(), pv = recBreak(blk), part = (ch.run||0) > 0 ? ' · son aradan beri '+Math.floor(e/60)+' dk' : '';
+    label.textContent = (blk > 5400 ? '90 dakikayı geçtin — mola şart · önerilen: '+pv.min+' dk'
+      : (blk > 1200 ? 'Şimdi mola verirsen önerilen süre: '+pv.min+' dk' : 'Mola için "Mola Ver", günü kapatmak için "Bitir"')) + part;
     main.textContent='❙❙ Mola Ver'; meal.style.display='none';
     urge.style.display='inline-block'; document.getElementById('chTelBtn').style.display='inline-block';
     urge.textContent = Date.now() < urgeAckUntil ? '✔ yakalandı — devam' : ('📱 Dürtü geldi'+(ch.su>0?' ('+ch.su+')':''));
@@ -2342,7 +2349,7 @@ function chRender(){
     : '<div class="card muted">Henüz oturum yok. Çalışma süresi bittiğinde Bugün istatistiğine otomatik işlenir.</div>';
   try{ renderMini(); }catch(err){}
   document.title = ch.phase !== 'idle'
-    ? fmt(e) + (ch.phase==='study'?' ▤':(over?' ⏰':' ☕')) + ' — Kontrol Paneli'
+    ? fmtL(ch.phase==='study' ? chBlock() : e) + (ch.phase==='study'?' ▤':(over?' ⏰':' ☕')) + ' — Kontrol Paneli'
     : 'Kontrol Paneli — Umut';
 }
 
@@ -2360,7 +2367,7 @@ function renderMini(){
   const urgeOpen = !!uc && uc.style.display === 'block', overOpen = !!oc && oc.style.display === 'block';
   const ack = Date.now() < urgeAckUntil;
   const key = [st, isMeal, ch.tag, ch.su, ch.bl, urgeOpen, overOpen, ack].join('|');
-  if(key === miniKey){ const c = document.getElementById('miniClock'); if(c) c.textContent = fmt(e); return; }
+  if(key === miniKey){ const c = document.getElementById('miniClock'); if(c) c.textContent = fmtL(ch.phase==='study' ? chBlock() : e); return; }
   miniKey = key;
   const lbl = st === 'study' ? 'Çalışıyorum' + (ch.tag ? ' · ' + esc(ch.tag) : '')
     : isMeal ? 'Yemekte' : ch.kind === 'tel' ? (over ? 'Telefon 3 dk\'yı geçti' : 'Telefondasın · 3 dk') : over ? 'Mola aşıldı — limit ' + (ch.bl||10) + ' dk' : 'Mola · limit ' + (ch.bl||10) + ' dk';
@@ -2372,7 +2379,7 @@ function renderMini(){
   const chips = urgeOpen ? chipRow('Neden?', 'var(--muted)', [['kacis','Kaçış'],['yorgun','Yorgunluk'],['anlamadim','Anlamıyorum']], 'chUrgeReason')
     : overOpen ? chipRow('Mola neden uzadı?', 'var(--danger)', [['telefon','Telefon'],['ihtiyac','Yemek/ihtiyaç'],['farketmedim','Fark etmedim']], 'chOverReason') : '';
   el.className = 'mini ' + st;
-  el.innerHTML = `<div class="mini-lbl">${lbl}</div><div class="mini-clock" id="miniClock" aria-hidden="true">${fmt(e)}</div>` +
+  el.innerHTML = `<div class="mini-lbl">${lbl}</div><div class="mini-clock" id="miniClock" aria-hidden="true">${fmtL(ch.phase==='study' ? chBlock() : e)}</div>` +
     `<div class="mini-row">${btns}</div>${chips}<button type="button" class="linkish mini-fin" onclick="chFinish()">■ Bitir</button>`;
 }
 
@@ -4008,7 +4015,7 @@ function renderSessCard(){
   const btn = ch.phase === 'idle' ? 'Başlat' : ch.phase === 'study' ? 'Mola ver' : 'Devam et';
   el.innerHTML = `<div class="v2-sess${over ? ' over' : ''}">${askHtml}
     <div class="v2-sh"><span class="v2-eb">Bugün çalışma / mola</span>${state}</div>
-    <div class="v2-sn"><div><b>${fmtMin(S)}</b><span>çalışma</span></div><div class="p"><b>${fmtMin(B)}</b><span>mola${urgeToday().y ? ' · ' + fmtMin(telToday()) + ' telefon (' + urgeToday().y + ' kez)' : ''}</span></div>
+    <div class="v2-sn"><div><b>${fmtMin(S)}</b><span>çalışma</span></div><div class="p"><b>${fmtMin(Math.max(0, B - telToday()))}</b><span>mola${urgeToday().y ? ' · +' + fmtMin(telToday()) + ' telefon (' + urgeToday().y + ' kez)' : ''}</span></div>
       <div><b>${ver == null ? '—' : '%' + ver}</b><span>verim</span></div></div>
     <div class="v2-sbtn"><button type="button" class="btn${ch.phase==='study'?' ghost':''}" onclick="chMain()">${btn}</button>${ch.phase !== 'idle' ? '<button type="button" class="btn ghost" onclick="chFinish()">Bitir</button>' : ''}
       <button type="button" class="btn ghost" onclick="toggleFloat()" aria-pressed="${floatOpen()}">${floatOpen() ? 'Yüzen sayacı kapat' : 'Yüzen sayaç'}</button>
@@ -4039,7 +4046,7 @@ function floatState(){
   const S = (ch.s + (ch.phase==='study' ? e : 0))/60, B = (ch.b + (ch.phase==='break' && !isMeal ? e : 0))/60;
   const label = ch.phase === 'study' ? 'Çalışıyorsun' + (ch.tag ? ' · ' + ch.tag : '')
     : ch.phase === 'break' ? (isMeal ? 'Yemek' : ch.kind === 'tel' ? (over ? 'Telefon 3 dk\'yı geçti' : 'Telefondasın · 3 dk') : over ? 'Limit aşıldı +' + Math.ceil((e-lim)/60) + ' dk' : 'Mola · limit ' + ch.bl + ' dk') : 'Sayaç kapalı';
-  const clock = ch.phase === 'idle' ? '--:--' : (e >= 3600 ? Math.floor(e/3600) + ':' + pad(Math.floor(e%3600/60)) + ':' + pad(e%60) : pad(Math.floor(e/60)) + ':' + pad(e%60));
+  const clock = ch.phase === 'idle' ? '--:--' : fmtL(ch.phase === 'study' ? chBlock() : e);
   return {e, over, S, B, label, clock, bg: over ? '#C0352B' : ch.phase === 'study' ? '#15161A' : ch.phase === 'break' ? '#8A3A12' : '#3A3B42'};
 }
 const FLOAT_CSS = `*{box-sizing:border-box}body{margin:0;font-family:Geist,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#fff;transition:background .3s}
@@ -4130,7 +4137,7 @@ function drawFloatCanvas(){
   c.fillStyle = 'rgba(255,255,255,.85)'; c.font = '500 26px system-ui, sans-serif'; c.fillText(f.label.slice(0, 30), 24, 50);
   c.fillStyle = '#fff'; c.font = '600 104px system-ui, sans-serif'; c.fillText(f.clock, 22, 162);
   c.fillStyle = 'rgba(255,255,255,.8)'; c.font = '500 24px system-ui, sans-serif';
-  c.fillText('Bugün ' + fmtMin(f.S) + ' çalışma · ' + fmtMin(f.B) + ' mola' + (telToday() >= 1 ? ' (' + fmtMin(telToday()) + ' tel)' : ''), 24, 230);
+  c.fillText('Bugün ' + fmtMin(f.S) + ' çalışma · ' + fmtMin(Math.max(0, f.B - telToday())) + ' mola' + (telToday() >= 1 ? ' · ' + fmtMin(telToday()) + ' tel' : ''), 24, 230);
 }
 function renderFloat(){
   if(pipWin){
@@ -4138,7 +4145,7 @@ function renderFloat(){
     if(!$('fc')) return;
     d.body.style.background = f.bg;
     $('fl').textContent = f.label; $('fc').textContent = f.clock;
-    $('ft').textContent = 'Bugün ' + fmtMin(f.S) + ' çalışma · ' + fmtMin(f.B) + ' mola' + (telToday() >= 1 ? ' (' + fmtMin(telToday()) + ' tel)' : '');
+    $('ft').textContent = 'Bugün ' + fmtMin(f.S) + ' çalışma · ' + fmtMin(Math.max(0, f.B - telToday())) + ' mola' + (telToday() >= 1 ? ' · ' + fmtMin(telToday()) + ' tel' : '');
     $('fm').textContent = ch.phase === 'idle' ? 'Başlat' : ch.phase === 'study' ? 'Mola ver' : 'Devam et';
     $('fd').hidden = ch.phase !== 'study'; $('ft2').hidden = ch.phase !== 'study';
     const u = urgeToday(); $('fd').textContent = u.n ? 'Dürtü ' + u.n : 'Dürtü'; $('ft2').textContent = u.y ? '📵 ' + u.y : '📵 Baktım';
