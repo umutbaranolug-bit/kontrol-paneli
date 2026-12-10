@@ -680,6 +680,7 @@ button.v2-day:focus-visible{outline:2px solid #FFFFFF; outline-offset:1px;}
 <div id="sleepWarn" class="card" role="status" aria-live="polite" style="display:none; border-color:var(--danger); color:var(--danger); font-size:13px;"></div>
 <div id="lateWarn" class="card" role="status" aria-live="polite" style="display:none; border-color:var(--accent); color:var(--accent); font-size:13px;"></div>
 <div id="backupWarn" class="card" role="status" aria-live="polite" style="display:none; border-color:var(--danger); color:var(--danger); font-size:13px;"></div>
+<div id="inboxNote" class="card" role="status" aria-live="polite" title="Kapatmak için dokun" onclick="this.style.display='none'" style="display:none; cursor:pointer; font-size:13px;"></div>
 
 <!-- BUGÜN -->
 <section id="today" role="tabpanel" aria-labelledby="tab-today" tabindex="0" class="active">
@@ -3253,7 +3254,7 @@ function claudeSummary(list){
   (by.add_deadline||[]).forEach(c => out.push('Deadline: ' + c.title.trim() + ' (' + tr(c.date.trim()) + ')'));
   const tg = {}; (by.add_triage||[]).forEach(c => (tg[c.deadline_title.trim()] = tg[c.deadline_title.trim()] || []).push(c.topic.trim()));
   Object.entries(tg).forEach(([d, t]) => out.push(d + ' triyajı +' + t.length + ' konu: ' + lst(t)));
-  if(by.add_review) out.push(by.add_review.length + ' tekrar kartı: ' + lst(by.add_review.map(c => c.topic.trim())));
+  if(by.add_review) out.push(by.add_review.length + ' tekrar kartı: ' + lst(by.add_review.map(c => c.topic.trim() + (c.date ? ' (' + tr(String(c.date).trim()) + ')' : ''))));
   if(by.add_mistake){ const cs = [...new Set(by.add_mistake.map(c => (c.course||'').trim()).filter(Boolean))]; out.push(by.add_mistake.length + ' hata kaydı' + (cs.length ? ' (' + cs.join(', ') + ')' : '')); }
   (by.add_course||[]).forEach(c => out.push('Ders: ' + c.code));
   (by.set_grade||[]).forEach(c => out.push(c.course + ' ' + c.comp + ' notu ' + Math.max(0, Math.min(100, +c.score))));
@@ -3275,13 +3276,9 @@ function findDeadlineByTitle(title){
   if(!t) return null;
   return deadlines.find(d => !d.done && d.title.trim().toLowerCase() === t) || null;
 }
-function applyClaudeAction(){
-  const raw = document.getElementById('claudeApplyInp').value.trim();
-  if(!raw){ claudeApplyStatus('Boş — önce Claude\'un verdiği JSON\'u yapıştır.', false); return; }
-  let cmd;
-  try{ cmd = JSON.parse(raw); }
-  catch(e){ claudeApplyStatus('Geçersiz JSON — Claude\'dan aldığın bloğu eksiksiz yapıştırdığından emin ol.', false); return; }
-  const cmds = Array.isArray(cmd) ? cmd : [cmd];
+// Komutları uygulayan çekirdek: DOM'a dokunmaz, sonucu döner. Yapıştırma kutusu (applyClaudeAction) ve
+// Drive gelen kutusu (pullInbox, 10 Ara) aynı şema ve doğrulamadan geçsin diye ayrıldı.
+function runClaudeCmds(cmds){
   // Umut (28 Kas): aynı komut iki kez yapıştırılınca her şey çift ekleniyordu. Var olanı tekrar eklemiyoruz;
   // "zaten vardı" listesine düşer. Karşılaştırma büyük/küçük harf ve fazla boşluk duyarsız. Aynı paket içindeki
   // tekrarlar da yakalanır, çünkü her ekleme diziye hemen yazılıyor.
@@ -3322,7 +3319,15 @@ function applyClaudeAction(){
           const topic = (c.topic||'').trim();
           if(!topic) throw new Error('topic eksik');
           if(reviews.some(r => nrm(r.topic) === nrm(topic) && nrm(r.course) === nrm(c.course))){ dups.push('tekrar kartı ' + topic); break; }
-          reviews.push({id:Date.now()+applied, topic, course:(c.course||'').trim(), level:0, due:ymdPlus(1), count:0});
+          // date (10 Ara, isteğe bağlı): kartın ilk vadesi. Yoksa eskisi gibi yarın. Claude blok planına göre
+          // tarih verebilsin diye eklendi; geçersiz tarih sessizce yarına düşmez, hata verir.
+          let due = ymdPlus(1);
+          if(c.date !== undefined && c.date !== null && c.date !== ''){
+            const ds = String(c.date).trim(), dt = new Date(ds+'T00:00');
+            if(!/^\d{4}-\d{2}-\d{2}$/.test(ds) || isNaN(dt) || ymd(dt) !== ds) throw new Error('add_review date formatı YYYY-MM-DD değil: '+ds);
+            due = ds;
+          }
+          reviews.push({id:Date.now()+applied, topic, course:(c.course||'').trim(), level:0, due, count:0});
           sset('reviews', reviews); applied++;
           break;
         }
@@ -3393,6 +3398,15 @@ function applyClaudeAction(){
     }catch(err){ errors.push(err.message); }
   });
   if(applied) { sset('courses', courses); renderDeadlines(); renderReviews(); renderMistakes(); renderToday(); renderCourses(); }
+  return {applied, errors, okList, dups};
+}
+function applyClaudeAction(){
+  const raw = document.getElementById('claudeApplyInp').value.trim();
+  if(!raw){ claudeApplyStatus('Boş — önce Claude\'un verdiği JSON\'u yapıştır.', false); return; }
+  let cmd;
+  try{ cmd = JSON.parse(raw); }
+  catch(e){ claudeApplyStatus('Geçersiz JSON — Claude\'dan aldığın bloğu eksiksiz yapıştırdığından emin ol.', false); return; }
+  const {applied, errors, okList, dups} = runClaudeCmds(Array.isArray(cmd) ? cmd : [cmd]);
   const dupTxt = dups.length ? (dups.length <= 4 ? dups.join(', ') : dups.slice(0,4).join(', ') + ' +' + (dups.length-4)) : '';
   if(!errors.length && (applied || dups.length)){
     document.getElementById('claudeApplyInp').value = '';
@@ -3407,7 +3421,7 @@ function applyClaudeAction(){
 }
 
 function exportData(){
-  const keys=['deadlines','schedule','prio','focusLog','reviews','mistakes','triage','chrono','tagLog','urgeLog','breakLog','pauseLog','telLog','sleepLog','modeLog','calibLog','tierLog','settings','term','terms','courses','gpaBase','phoneLog','planLog'];
+  const keys=['deadlines','schedule','prio','focusLog','reviews','mistakes','triage','chrono','tagLog','urgeLog','breakLog','pauseLog','telLog','sleepLog','modeLog','calibLog','tierLog','settings','term','terms','courses','gpaBase','phoneLog','planLog','inboxDone'];
   const dump={};
   keys.forEach(k=>dump[k]=sget(k,null));
   try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k.startsWith('review-')) dump[k]=sget(k,null); } }catch(e){}
@@ -3439,7 +3453,7 @@ function importData(ev){
 // birbirinin üstüne hangi sürümden geldiğini taşıyor, gerçek bir çatal
 // (fork) varsa otomatik seçmek yerine soruyor ve kaybeden tarafı önce
 // dosyaya yedekliyor.
-const SYNC_KEYS = ['deadlines','schedule','prio','focusLog','reviews','mistakes','triage','chrono','tagLog','urgeLog','breakLog','pauseLog','telLog','sleepLog','modeLog','calibLog','tierLog','settings','lastExport','term','terms','courses','gpaBase','phoneLog','planLog'];
+const SYNC_KEYS = ['deadlines','schedule','prio','focusLog','reviews','mistakes','triage','chrono','tagLog','urgeLog','breakLog','pauseLog','telLog','sleepLog','modeLog','calibLog','tierLog','settings','lastExport','term','terms','courses','gpaBase','phoneLog','planLog','inboxDone'];
 let syncPushTimer = null, syncDirty = false;
 
 function syncUrl(){ try{ return localStorage.getItem('syncUrl')||''; }catch(e){ return ''; } }
@@ -3655,12 +3669,70 @@ async function pullSync(auto){
     if(j.deviceId === deviceId() || (j.rev || 0) === lastSeenRemoteRev()){
       if(!syncBaseData()) setSyncBase(j.data);   // v3'e geçişte tabanı bir kez kur
       setSyncStatus(syncDirty ? 'değişiklik var — eşitlenecek…' : 'eşitlendi ✓', !syncDirty || undefined);
+      pullInbox();
       return;
     }
     const m = mergeRemote(j);
     if(m.needPush){ syncDirty = true; await pushSync(); }
     else setSyncStatus((j.deviceName || 'diğer cihaz') + (m.changedLocal ? '\'dan güncellendi ✓' : ' ile aynı ✓'), true);
+    pullInbox();   // gelen kutusu ancak uzak veri birleştikten sonra: öteki cihazın işlediği dosyalar inboxDone'da görünsün
   }catch(e){ setSyncStatus(auto ? 'çevrimdışı — yerel modda' : 'eşitleme hatası — ' + (e && e.message ? e.message : 'URL doğru mu?'), false); }
+}
+// ---------- Claude gelen kutusu (10 Ara 2026) ----------
+// Umut her JSON bloğunu elle yapıştırıyordu. Claude artık komutları Drive'daki "kontrol-paneli-inbox"
+// klasörüne ayrı dosyalar olarak bırakır (Claude'un Drive bağlantısı sync dosyasını düzenleyemiyor, yalnızca
+// kendi oluşturduğu dosyaları yazabiliyor). Apps Script `?inbox=1` ile bu dosyaları döner; panel her başarılı
+// pull'dan sonra okur ve yapıştırmayla aynı çekirdekten (runClaudeCmds) geçirir.
+// Tekrar uygulama yok: işlenen dosya id'leri eşitlenen `inboxDone` listesine yazılır (öteki cihaz da görür),
+// Apps Script sonraki push'ta o dosyaları çöpe atar. Sync dosyasına, rev/baseRev mantığına dokunulmaz.
+// Eski Apps Script `?inbox`'u tanımaz, düz sync zarfını döner: `kind` olmadığı için yok sayılır ve bu
+// oturumda bir daha sorulmaz.
+const INBOX_KEEP_DAYS = 120, INBOX_GAP = 60000;
+let inboxOff = false, inboxBusy = false, inboxLast = 0;
+function inboxDone(){ return sget('inboxDone', []).filter(x => isPlainObj(x) && typeof x.id === 'string'); }
+async function pullInbox(){
+  const url = syncUrl();
+  if(!url || inboxOff || inboxBusy || Date.now() - inboxLast < INBOX_GAP) return;
+  inboxBusy = true; inboxLast = Date.now();
+  try{
+    if(syncBusy) await syncBusy.catch(() => {});
+    let j;
+    try{ j = await fetchRemote(url + (url.includes('?') ? '&' : '?') + 'inbox=1'); }catch(e){ return; }
+    if(!j || j.kind !== 'claude-inbox' || !Array.isArray(j.items)){ inboxOff = true; return; }
+    const done = inboxDone(), seen = new Set(done.map(x => x.id));
+    const fresh = j.items.filter(it => isPlainObj(it) && typeof it.id === 'string' && !seen.has(it.id))
+      .sort((a, b) => String(a.created||'').localeCompare(String(b.created||'')));
+    if(!fresh.length) return;
+    const now = Date.now(), all = {applied:0, errors:[], okList:[], dups:[]};
+    fresh.forEach(it => {
+      const rec = {id: it.id, t: now};
+      let cmd;
+      try{ cmd = JSON.parse(String(it.text||'')); }
+      catch(e){ rec.err = ['geçersiz JSON']; all.errors.push((it.name||'dosya') + ': geçersiz JSON'); done.push(rec); return; }
+      const r = runClaudeCmds(Array.isArray(cmd) ? cmd : [cmd]);
+      all.applied += r.applied; all.okList.push(...r.okList); all.dups.push(...r.dups); all.errors.push(...r.errors);
+      rec.ok = r.applied; if(r.dups.length) rec.dup = r.dups.length;
+      if(r.errors.length) rec.err = r.errors.slice(0, 5).map(e => String(e).slice(0, 120));   // Claude buradan hatayı görür
+      done.push(rec);
+    });
+    const cut = now - INBOX_KEEP_DAYS*864e5;
+    sset('inboxDone', done.filter(x => (x.t||0) >= cut));
+    showInboxNote(all);
+    clearTimeout(syncPushTimer); pushSync();   // inboxDone hemen buluta: öteki cihaz aynı dosyayı uygulamasın
+  }finally{ inboxBusy = false; }
+}
+function showInboxNote(r){
+  const head = r.applied ? 'Claude\'dan ' + r.applied + ' komut işlendi ✓' : 'Claude gelen kutusu';
+  const parts = [];
+  if(r.applied) parts.push(claudeSummary(r.okList));
+  if(r.dups.length) parts.push(r.dups.length + ' zaten vardı');
+  if(r.errors.length) parts.push(r.errors.length + ' hata: ' + r.errors.slice(0, 3).join(' · '));
+  const msg = head + (parts.length ? ' — ' + parts.join(' · ') : '');
+  claudeApplyStatus(msg, r.errors.length ? false : true);
+  const el = document.getElementById('inboxNote'); if(!el) return;
+  el.textContent = msg; el.style.display = 'block';
+  el.style.color = r.errors.length ? 'var(--danger)' : 'var(--teal)';
+  el.style.borderColor = r.errors.length ? 'var(--danger)' : 'var(--teal)';
 }
 function saveSyncUrl(){
   const v = document.getElementById('syncUrlInp').value.trim();
@@ -4182,7 +4254,10 @@ try{ const fa = document.getElementById('floatAuto'); if(fa) fa.checked = settin
 normalizePlans();
 prioRoll(); renderPrio(); renderSettings(); renderCourses();
 renderDeadlines(); renderSchedule(); renderReviews(); renderMistakes(); renderTierBox(); renderToday(); renderReview(); chRender(); chLoop(); checkBackup();
-setInterval(() => { renderWindow(); syncStartUi(); }, 60000);   // pencere saat ilerledikçe küçülür; zincir kartı saate göre sertleşir
+setInterval(() => { renderWindow(); syncStartUi(); }, 60000);
+// Masaüstünde panel saatlerce önde açık kalıyor; pull yalnızca açılışta ve sekmeye dönüşte olunca Claude'un
+// gelen kutusuna bıraktığı komut saatlerce beklerdi. 10 dk'da bir, görünürken bulut + gelen kutusu kontrolü.
+setInterval(() => { if(!document.hidden && syncUrl()) pullSync(true); }, 10*60000);   // pencere saat ilerledikçe küçülür; zincir kartı saate göre sertleşir
 // index.html#review gibi bir bağlantıyla gelinirse o sekme açılır (Analiz panelinden dönüş)
 try{ const h = (location.hash||'').slice(1); if(h){ const b = document.querySelector('#tabs button[data-tab="'+CSS.escape(h)+'"]'); if(b){ activateTab(b); history.replaceState(null, '', location.pathname + location.search); setTimeout(()=>window.scrollTo(0,0), 0); } } }catch(e){}
 renderDeviceInfo();

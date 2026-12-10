@@ -24,6 +24,7 @@ Umut'un kişisel çalışma paneli: günlük öncelikler, deadline geri sayımı
 | `manifest.json` | PWA manifesti: `standalone`, `portrait`, `start_url`/`scope` `./`, tema `#F3F1EC` (v2 açık tema). |
 | `icon-192.png`, `icon-512.png` | PWA ikonları. |
 | `apps-script/Code.gs` | Sync backend'inin (Google Apps Script) **referans kopyası**. Push ile deploy olmaz; çalışan sürüm Google'daki Apps Script projesidir (bkz. [Sync](#sync-google-apps-script--drive)). Uygulamanın parçası değil, `SHELL`'e eklenmez. |
+| `tests/` | jsdom testleri (bkz. [Testler](#testler)). Uygulamanın parçası değil, `SHELL`'e eklenmez. |
 
 Repo'da **olmayan:** arayüzde atıf yapılan `KURULUM.md`.
 
@@ -37,7 +38,7 @@ Her şey localStorage'da JSON olarak durur. Erişim üç fonksiyondan geçer:
 - `sset(k, v)` — yazar **ve** `scheduleSync()` çağırır. Kullanıcı verisi için bunu kullan.
 - `ssetRaw(k, v)` — sync tetiklemeden yazar. Sync'in kendi defter tutması ve uzaktan gelen veriyi uygulamak için.
 
-Eşitlenen anahtarlar (`SYNC_KEYS`): `deadlines`, `schedule`, `prio`, `focusLog`, `reviews`, `mistakes`, `triage`, `chrono`, `tagLog`, `urgeLog`, `breakLog`, `pauseLog` (v2: günlük toplam mola, saniye), `telLog` (27 Kas: "Telefona baktım" molaları, saniye; pauseLog'a da dahil), `sleepLog`, `modeLog`, `calibLog`, `tierLog`, `settings`, `lastExport`, `term`, `terms`, `courses`, `gpaBase`, `phoneLog`, `planLog` + dinamik `review-YYYY-Wnn` anahtarları.
+Eşitlenen anahtarlar (`SYNC_KEYS`): `deadlines`, `schedule`, `prio`, `focusLog`, `reviews`, `mistakes`, `triage`, `chrono`, `tagLog`, `urgeLog`, `breakLog`, `pauseLog` (v2: günlük toplam mola, saniye), `telLog` (27 Kas: "Telefona baktım" molaları, saniye; pauseLog'a da dahil), `sleepLog`, `modeLog`, `calibLog`, `tierLog`, `settings`, `lastExport`, `term`, `terms`, `courses`, `gpaBase`, `phoneLog`, `planLog`, `inboxDone` (10 Ara: Claude gelen kutusunda işlenen Drive dosyaları `{id,t,ok,dup?,err?}`) + dinamik `review-YYYY-Wnn` anahtarları.
 
 Yalnızca cihazda kalanlar: `syncUrl`, `deviceId`, `deviceName`, `localRev`, `lastSeenRemoteRev`, `dataUpdatedAt`, `lastSync`, `syncBase` (v3: son eşitlenen veri, birleştirme tabanı).
 
@@ -79,6 +80,7 @@ Bilerek aptal bir depo: gelen gövdeyi saklar, aynen geri verir. Zarfın içine 
 - **Bilinen sınırlar:**
   - `File.setContent` en fazla 10 MB alır (eski hücre limiti 50.000 karakterdi). Aşılırsa `doPost` `{"error":...}` döner, istemci "EŞİTLENMEDİ" gösterir.
   - `DriveApp` tam Drive kapsamı (`auth/drive`) ister; script sahibinin tüm Drive'ına erişim yetkisi vardır, kod yalnızca kendi dosyasına dokunur.
+- **Gelen kutusu (10 Ara 2026):** `GET ?inbox=1` → `{kind:'claude-inbox', v:1, items:[{id,name,created,text}]}`. Script sahibinin Drive'ındaki `kontrol-paneli-inbox` klasörlerindeki dosyalar (yalnızca sahibine ait klasör ve dosyalar, en fazla 50, 200 KB üstü atlanır). `doPost` yazmayı bitirdikten sonra `data.inboxDone`'daki id'lere denk gelen dosyaları çöpe atar; bu adım hata verse de cevap değişmez. Sync dosyası ve zarf etkilenmez.
 - **Editörden elle çalışan yardımcılar:** `yetkiVer()` (yalnızca izin ister, taşıma yapmaz) ve `durum()` (dosya URL'si + boyutları loglar).
 - **Dağıtım:** Apps Script editöründe Web App olarak yayınlanır; istemci kimlik bilgisi göndermediği için erişim "Anyone" olmalı — URL'yi bilen herkes veriyi okuyup yazabilir, URL'yi gizli tut. `Code.gs`'i değiştirmek için repo'daki kopyayı düzenlemek yetmez: kodu editöre yapıştırıp **yeni sürüm olarak yeniden dağıtmak** gerekir (mevcut dağıtımı güncelle ki URL değişmesin). Repo kopyası ile canlı script'i elle eş tut.
 
@@ -147,14 +149,16 @@ Klavye: `1`–`8` sekme, `S` başlat/mola/devam, `D` dürtü kaydı (çalışır
 
 **Panel → Claude:** Kurulum → "Özeti kopyala" (`buildClaudeSummary`) güncel durumu okunur Türkçe metin olarak panoya koyar.
 
-**Claude → panel:** Kurulum → "Claude'dan yapıştır" kutusuna JSON yapıştırılır, `applyClaudeAction()` uygular. Tek nesne ya da nesne dizisi kabul eder; her eleman bağımsız işlenir (biri hata verirse diğerleri yine uygulanır, hatalar durum satırında listelenir).
+**Claude → panel:** Kurulum → "Claude'dan yapıştır" kutusuna JSON yapıştırılır, `applyClaudeAction()` uygular. Çekirdek `runClaudeCmds(cmds)` (DOM'a dokunmaz, `{applied, errors, okList, dups}` döner); yapıştırma ve gelen kutusu ikisi de onu kullanır.
+
+**Gelen kutusu (10 Ara 2026):** Claude komut bloğunu Drive'da `kontrol-paneli-inbox` klasörüne ayrı bir `.json` dosyası (düz metin, yapıştırma kutusuyla aynı şema) olarak bırakır; Umut'un yapıştırması gerekmez. Claude'un Drive bağlantısı yalnızca kendi oluşturduğu dosyaları yazabildiği için sync dosyası değil ayrı dosyalar. `pullInbox()` her başarılı `pullSync`'ten sonra (en sık 60 sn'de bir; görünürken 10 dk'da bir pull da var) `?inbox=1` okur, `inboxDone`'da olmayan dosyaları oluşturulma sırasıyla `runClaudeCmds`'ten geçirir, id'lerini `inboxDone`'a yazar ve hemen push eder; Apps Script o push'ta dosyaları çöpe atar. Sonuç Bugün'ün üstünde `#inboxNote` kartında ve Ayarlar'daki durum satırında görünür. Hatalı dosya da `inboxDone`'a (`err` ile) yazılır, tekrar denenmez. Eski Apps Script `?inbox`'u tanımaz ve sync zarfını döner; `kind` olmadığı için yok sayılır, o oturumda bir daha sorulmaz. Claude sonucu sync dosyasındaki `data.inboxDone`'dan doğrulayabilir. Tek nesne ya da nesne dizisi kabul eder; her eleman bağımsız işlenir (biri hata verirse diğerleri yine uygulanır, hatalar durum satırında listelenir).
 
 | `action` | Alanlar | Davranış |
 |---|---|---|
 | `add_deadline` | `title`*, `date`* (`YYYY-MM-DD`), `type` (`exam`\|`hw`\|`lab`\|`other`; geçersizse `other`) | Deadline ekler. |
 | `add_triage` | `deadline_title`*, `topic`* | Başlığı **tam eşleşen** (büyük/küçük harf duyarsız), tamamlanmamış deadline'a kırmızı konu ekler. Deadline yoksa hata. |
 | `add_mistake` | `note`*, `course`, `why` | Hata defterinin başına ekler (`why` → `se`, tarih bugün). |
-| `add_review` | `topic`*, `course` | Seviye 0, yarın vadeli tekrar kartı. |
+| `add_review` | `topic`*, `course`, `date` (`YYYY-MM-DD`, 10 Ara) | Seviye 0 tekrar kartı; vade `date`, yoksa yarın. Geçersiz `date` hata verir. |
 | `add_course` | `code`*, `name`, `credit`, `retake`, `target`, `expect`, `note`, `comps: [{n, w, date}]` | `upsertCourse`: kod eşleşirse günceller, yoksa ekler. Tarihli her bileşen için `"KOD BİLEŞEN"` başlıklı deadline da açar (adında "lab" geçiyorsa `lab`, değilse `exam`; aynı başlık zaten varsa atlar). |
 | `set_grade` | `course`*, `comp`*, `score`* (0–100'e kırpılır) | Var olan dersin var olan bileşenine not yazar. |
 | `set_expect` | `course`*, `letter`* (`AA`…`FF`) | Beklenen harfi ayarlar. |
@@ -181,7 +185,7 @@ Klavye: `1`–`8` sekme, `S` başlat/mola/devam, `D` dürtü kaydı (çalışır
 
 ## Testler
 
-**Şu an repo'da otomatik test, test çatısı, linter veya `package.json` yok.** Doğrulama elle yapılır:
+**Otomatik (10 Ara 2026):** `tests/` — jsdom + sahte Apps Script ile gelen kutusu, iki cihaz, yapıştırma regresyonu (`inbox.test.js`) ve `Code.gs` gelen kutusu fonksiyonları sahte DriveApp ile (`apps-script.test.js`). Çalıştırma: `cd tests && npm install && npm test` (Node gerekir). `KP_BASELINE=1 KP_HTML=eski.html node inbox.test.js` eski bir sürümde yalnızca sync senaryosunu koşar. Bunlar dışındaki her şey hâlâ elle:
 
 1. `index.html`'i tarayıcıda aç. Bu makinede Node ve Python kurulu değil, yani yerel sunucu yok; dosyayı doğrudan (`file://`) açmak arayüz ve localStorage akışları için yeterli. SW kaydı `https:` şartına bağlı olduğundan yerelde devreye girmez — SW ve bildirim davranışı ancak Pages'te doğrulanır.
 2. DevTools konsolu hatasız açılmalı; 8 sekmenin hepsi render olmalı.

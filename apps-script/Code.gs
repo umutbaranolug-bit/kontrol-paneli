@@ -74,6 +74,7 @@ function migrate_(props) {
 // istemcinin her sürümü bunu "eşitleme hatası" sayar. {"error":...} dönseydik
 // eski istemci bunu "bulut boş" sanıp yerel veriyi buluta yazardı.
 function doGet(e) {
+  if (e && e.parameter && e.parameter.inbox) return json_(inbox_());
   const raw = withLock_(function () {
     return getFile_().getBlob().getDataAsString('UTF-8');
   });
@@ -96,7 +97,70 @@ function doPost(e) {
   } catch (err) {
     return json_({ error: String(err && err.message ? err.message : err) });
   }
+  // Yazma bitti; gelen kutusu temizliği başarısız olsa da cevap değişmez.
+  try { inboxCleanup_(body); } catch (err) {}
   return json_({ ok: true });
+}
+
+// ---------- Claude gelen kutusu (10 Ara 2026) ----------
+// Claude komutları Drive'da INBOX_FOLDER klasörüne ayrı JSON dosyaları olarak bırakır (Claude'un Drive
+// bağlantısı yalnızca kendi oluşturduğu dosyaları yazabiliyor, sync dosyasını değil). Panel GET ?inbox=1 ile
+// bunları okur, uygular, işlenen dosya id'lerini data.inboxDone'a yazıp push eder; doPost o dosyaları çöpe atar.
+// Sync dosyasına ve zarfa dokunulmaz. Yalnızca script sahibinin kendi dosyaları okunur: başkasının paylaştığı
+// aynı adlı bir klasör komut sokamasın.
+const INBOX_FOLDER = 'kontrol-paneli-inbox';
+const INBOX_MAX = 50;
+
+function inboxFolders_() {
+  const me = Session.getEffectiveUser().getEmail();
+  const out = [];
+  const it = DriveApp.getFoldersByName(INBOX_FOLDER);
+  while (it.hasNext()) {
+    const f = it.next();
+    if (f.isTrashed()) continue;
+    const o = f.getOwner();
+    if (!o || o.getEmail() !== me) continue;
+    out.push(f);
+  }
+  return { me: me, folders: out };
+}
+
+function inbox_() {
+  const r = inboxFolders_();
+  const items = [];
+  r.folders.forEach(function (folder) {
+    const files = folder.getFiles();
+    while (files.hasNext() && items.length < INBOX_MAX) {
+      const file = files.next();
+      if (file.isTrashed()) continue;
+      const o = file.getOwner();
+      if (!o || o.getEmail() !== r.me) continue;
+      if (file.getSize() > 200000) continue;
+      items.push({
+        id: file.getId(),
+        name: file.getName(),
+        created: file.getDateCreated().toISOString(),
+        text: file.getBlob().getDataAsString('UTF-8')
+      });
+    }
+  });
+  return { kind: 'claude-inbox', v: 1, items: items };
+}
+
+// Yalnızca panelin "işlendi" dediği dosyalar çöpe gider (silinmez; Drive çöp kutusundan geri alınabilir).
+function inboxCleanup_(body) {
+  const env = JSON.parse(body);
+  const done = env && env.data && Array.isArray(env.data.inboxDone) ? env.data.inboxDone : [];
+  if (!done.length) return;
+  const ids = {};
+  done.forEach(function (x) { if (x && typeof x.id === 'string') ids[x.id] = true; });
+  inboxFolders_().folders.forEach(function (folder) {
+    const files = folder.getFiles();
+    while (files.hasNext()) {
+      const file = files.next();
+      if (ids[file.getId()] && !file.isTrashed()) file.setTrashed(true);
+    }
+  });
 }
 
 // ---------- Editörden elle çalıştırılanlar ----------
