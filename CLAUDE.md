@@ -38,7 +38,7 @@ Her şey localStorage'da JSON olarak durur. Erişim üç fonksiyondan geçer:
 - `sset(k, v)` — yazar **ve** `scheduleSync()` çağırır. Kullanıcı verisi için bunu kullan.
 - `ssetRaw(k, v)` — sync tetiklemeden yazar. Sync'in kendi defter tutması ve uzaktan gelen veriyi uygulamak için.
 
-Eşitlenen anahtarlar (`SYNC_KEYS`): `deadlines`, `schedule`, `prio`, `focusLog`, `reviews`, `mistakes`, `triage`, `chrono`, `tagLog`, `urgeLog`, `breakLog`, `pauseLog` (v2: günlük toplam mola, saniye), `telLog` (27 Kas: "Telefona baktım" molaları, saniye; pauseLog'a da dahil), `sleepLog`, `modeLog`, `calibLog`, `tierLog`, `settings`, `lastExport`, `term`, `terms`, `courses`, `gpaBase`, `phoneLog`, `planLog`, `inboxDone` (10 Ara: Claude gelen kutusunda işlenen Drive dosyaları `{id,t,ok,dup?,err?}`) + dinamik `review-YYYY-Wnn` anahtarları.
+Eşitlenen anahtarlar (`SYNC_KEYS`): `deadlines`, `schedule`, `prio`, `focusLog`, `reviews`, `mistakes`, `triage`, `chrono`, `tagLog`, `urgeLog`, `breakLog`, `pauseLog` (v2: günlük toplam mola, saniye), `telLog` (27 Kas: "Telefona baktım" molaları, saniye; pauseLog'a da dahil), `sleepLog`, `modeLog`, `calibLog`, `tierLog`, `settings`, `lastExport`, `term`, `terms`, `courses`, `gpaBase`, `phoneLog`, `planLog`, `inboxDone` (10 Ara: Claude gelen kutusunda işlenen Drive dosyaları `{id,t,ok,dup?,err?}`), `fixLog` (22 Ara: `set_focus_day` düzeltmelerinin eski değerleri `{id,date,from:{f,t,m,p},to}`) + dinamik `review-YYYY-Wnn` anahtarları.
 
 Yalnızca cihazda kalanlar: `syncUrl`, `deviceId`, `deviceName`, `localRev`, `lastSeenRemoteRev`, `dataUpdatedAt`, `lastSync`, `syncBase` (v3: son eşitlenen veri, birleştirme tabanı).
 
@@ -95,6 +95,7 @@ Tetikleyiciler: her `sset` → 8 sn debounce ile push; sekme gizlenince bekleyen
 2. `pushSync` kör yazmaz: önce GET; uzak paket başka cihazdan ve `rev` farklıysa önce `mergeRemote`, sonra POST. Aynı anda tek eşitleme çalışır (`syncBusy`).
 3. `merge3(taban, yerel, uzak)`: yalnızca bir tarafın değiştirdiği alan o taraftan alınır; ikisi de değiştirdiyse sözlükler anahtar anahtar, `id`/`t` alanlı listeler kayıt kayıt birleşir (tabanda olup bir tarafta silinen, öteki dokunmadıysa silinmiş kalır), sayılarda büyük olan, diğer değerlerde bu cihazdaki kalır.
 4. Taban yoksa (v3'e ilk geçiş) birleştirme birleşim yapar: hiçbir şey silinmez, en kötü ihtimalle silinmiş bir kayıt geri gelir.
+5. Yerelde `null` olan anahtar "bu cihaz bilmiyor" demektir, uzaktaki alınır; bulutta eksik anahtar da yereli silmez (22 Ara; öncesinde boş bir cihaz bulutu boşaltıyordu).
 `showConflict`/`resolveConflict` kodda duruyor ama artık çağrılmıyor. Test: `merge3` senaryoları iki tarayıcı bağlamı + sahte Apps Script ile denendi (eski kopyalı telefonun push'u, eşzamanlı ekleme, silmenin yayılması).
 
 Bu akışa dokunan her değişiklikte "hiçbir şey sessizce ezilmez" garantisini koru.
@@ -157,7 +158,7 @@ Klavye: `1`–`8` sekme, `S` başlat/mola/devam, `D` dürtü kaydı (çalışır
 |---|---|---|
 | `add_deadline` | `title`*, `date`* (`YYYY-MM-DD`), `type` (`exam`\|`hw`\|`lab`\|`other`; geçersizse `other`) | Deadline ekler. |
 | `add_triage` | `deadline_title`*, `topic`* | Başlığı **tam eşleşen** (büyük/küçük harf duyarsız), tamamlanmamış deadline'a kırmızı konu ekler. Deadline yoksa hata. |
-| `add_mistake` | `note`*, `course`, `why` | Hata defterinin başına ekler (`why` → `se`, tarih bugün). |
+| `add_mistake` | `note`*, `course`, `why`, `date` (`YYYY-MM-DD`, 22 Ara) | Hata defterine ekler (`why` → `se`); tarih `date`, yoksa bugün. Geçersiz `date` hata verir. |
 | `add_review` | `topic`*, `course`, `date` (`YYYY-MM-DD`, 10 Ara) | Seviye 0 tekrar kartı; vade `date`, yoksa yarın. Geçersiz `date` hata verir. |
 | `add_course` | `code`*, `name`, `credit`, `retake`, `target`, `expect`, `note`, `comps: [{n, w, date}]` | `upsertCourse`: kod eşleşirse günceller, yoksa ekler. Tarihli her bileşen için `"KOD BİLEŞEN"` başlıklı deadline da açar (adında "lab" geçiyorsa `lab`, değilse `exam`; aynı başlık zaten varsa atlar). |
 | `set_grade` | `course`*, `comp`*, `score`* (0–100'e kırpılır) | Var olan dersin var olan bileşenine not yazar. |
@@ -166,6 +167,7 @@ Klavye: `1`–`8` sekme, `S` başlat/mola/devam, `D` dürtü kaydı (çalışır
 | `archive_mistakes` | `course`* | O dersin hata kayıtlarına `archived:true` koyar. |
 | `rename_course` | `from`*, `to`* | Tekrar ve hata kayıtlarında ders adını birleştirir. |
 | `remove_triage` | `deadline_title`*, `ids`* | Yalnızca verilen id'li triyaj konularını siler (çift içe aktarma temizliği). |
+| `set_focus_day` | `date`*, `min`*, `from`*, `course` | Geçmiş bir günün çalışma dakikasını düzeltir (unutulmuş sayaç, kayıp gün). `from` günün şu anki değeri olmalı, tutmuyorsa hata. `tagLog`/`modeLog`/`phoneLog` orantılı değişir, `course` verilirse gün o derse yazılır. Eski değerler `fixLog`'da kalır. |
 
 \* zorunlu. Bilinmeyen `action` hata verir. Uygulama sonrası durum satırı neyin eklendiğini okunur yazar (`claudeSummary`: "MATH 219 MT2 triyajı +3 konu: …"); yeni action eklenirse oraya da bir satır ekle. **Çift ekleme yok (28 Kas):** `add_deadline` (aynı başlık + tarih), `add_triage` (o deadline'da aynı konu), `add_review` (aynı konu + ders), `add_mistake` (aynı not + ders), `set_grade`/`set_expect` (aynı değer) atlanır ve "zaten vardı" diye listelenir; karşılaştırma harf/boşluk duyarsız (`nrm`).
 
