@@ -2,6 +2,6 @@
   "name": "kontrol-paneli-tests",
   "private": true,
   "description": "jsdom ile panel testleri: cd tests && npm install && npm test",
-  "scripts": { "test": "node inbox.test.js && node focus-fix.test.js && node apps-script.test.js" },
+  "scripts": { "test": "node inbox.test.js && node focus-fix.test.js && node new-device.test.js && node apps-script.test.js" },
   "devDependencies": { "jsdom": "^24.1.0" }
 }

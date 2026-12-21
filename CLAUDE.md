@@ -95,6 +95,7 @@ Tetikleyiciler: her `sset` → 8 sn debounce ile push; sekme gizlenince bekleyen
 2. `pushSync` kör yazmaz: önce GET; uzak paket başka cihazdan ve `rev` farklıysa önce `mergeRemote`, sonra POST. Aynı anda tek eşitleme çalışır (`syncBusy`).
 3. `merge3(taban, yerel, uzak)`: yalnızca bir tarafın değiştirdiği alan o taraftan alınır; ikisi de değiştirdiyse sözlükler anahtar anahtar, `id`/`t` alanlı listeler kayıt kayıt birleşir (tabanda olup bir tarafta silinen, öteki dokunmadıysa silinmiş kalır), sayılarda büyük olan, diğer değerlerde bu cihazdaki kalır.
 4. Taban yoksa (v3'e ilk geçiş) birleştirme birleşim yapar: hiçbir şey silinmez, en kötü ihtimalle silinmiş bir kayıt geri gelir.
+5. Yerelde `null` olan anahtar "bu cihaz bilmiyor" demektir, uzaktaki alınır; bulutta eksik anahtar da yereli silmez (22 Ara; öncesinde boş bir cihaz bulutu boşaltıyordu).
 `showConflict`/`resolveConflict` kodda duruyor ama artık çağrılmıyor. Test: `merge3` senaryoları iki tarayıcı bağlamı + sahte Apps Script ile denendi (eski kopyalı telefonun push'u, eşzamanlı ekleme, silmenin yayılması).
 
 Bu akışa dokunan her değişiklikte "hiçbir şey sessizce ezilmez" garantisini koru.
