@@ -3634,6 +3634,15 @@ function applyRemote(d){
   normalizePlans();
   renderDeadlines(); renderSchedule(); renderReviews(); renderMistakes(); renderTierBox(); renderPrio(); renderToday(); renderReview(); chLoop(); chRender(); checkBackup();
 }
+// Aynı tarayıcıda iki sekme açıkken her sekmenin kendi bellek kopyası var: arkada unutulan sekmede bir not girilince
+// o sekmenin eski `courses` listesi yazılıyor, öteki sekmede (ya da gelen kutusundan) eklenenler siliniyordu
+// (22 Ara: ES, GEOE, CHEM final tarihleri böyle gitti). Başka sekme yazınca bellek localStorage'dan tazelenir.
+// `storage` olayı yalnızca öteki sekmelerde ve değer gerçekten değişince gelir; burada veri yazılmaz.
+let tabReload = null;
+window.addEventListener('storage', e => {
+  if(e.key !== null && !SYNC_KEYS.includes(e.key) && !e.key.startsWith('review-')) return;
+  clearTimeout(tabReload); tabReload = setTimeout(() => applyRemote({}), 50);
+});
 // Kaybeden tarafı sessizce silmek yerine dosyaya yedekle
 function downloadJsonSnapshot(label, dataObj){
   try{
@@ -4078,7 +4087,12 @@ function renderTermGauge(){
 // Kural koda gömülü bir takvim değil — sınav tarihi, not ağırlığı ve konu listesinden her açılışta hesaplanır.
 const WEEK_WINDOW = 21;      // bu kadar gün içindeki sınavlar birlikte planlanır (22 Ara: 14'ken son sınavlara gün kalmıyordu)
 const WEEK_DEF_W = 15;       // ağırlığı bilinmeyen sınav için varsayılan yüzde
-function examWeight(e){ const c = courseFor(e), p = c && (c.comps||[]).find(x=>x.date===e.date); return p && +p.w ? +p.w : WEEK_DEF_W; }
+// Bileşen tarihle bulunur; tarihi boşsa başlığın sonundaki adla ("ES 221 Final" → Final)
+function examWeight(e){
+  const low = v => String(v||'').toLocaleLowerCase('tr').trim(), cs = (courseFor(e) || {}).comps || [], t = low(e.title);
+  const p = cs.find(x=>x.date===e.date) || cs.find(x=>!x.date && low(x.n) && t.endsWith(' ' + low(x.n)));
+  return p && +p.w ? +p.w : WEEK_DEF_W;
+}
 function weekCluster(){ return upcomingExams().filter(d=>daysLeft(d.date) <= WEEK_WINDOW); }
 // Bir sınavın plandaki payı: not ağırlığı × ders önceliği × hazır olmayan konu oranı (hepsi hazırsa yarıya iner).
 function planShare(e){

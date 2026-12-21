@@ -45,7 +45,18 @@ const J = (w, code) => JSON.parse(w.eval('JSON.stringify(' + code + ')'));
   check('sınav yokken eski kalemler yığılmaz, yeniler 3 ile sınırlı', J(none.w, 'dueReviews().map(x=>x.id)').join() === '1,2,3');
   none.w.eval('rateReview(1, 0)');
   check('sınav yokken de günlük sınır tutar', J(none.w, 'dueReviews().length') === 2);
-  const errs = [A, ov, last, none].flatMap(D => D.errors);
+  // Tarihi boş bileşen adla bulunur; eşleşme yoksa varsayılan ağırlık
+  const nd = seed(); nd.courses[0].comps[0].date = ''; nd.courses[1].comps[0] = { n: 'MT1', w: 30, date: '', s: null };
+  const D = await open(nd);
+  check('tarihsiz bileşenin ağırlığı adından bulunur', J(D.w, 'upcomingExams().slice(0,2).map(examWeight)').join() === '40,15', J(D.w, 'upcomingExams().map(examWeight)'));
+  // Öteki sekme yazdı: bu sekmenin sonraki kaydı onu ezmemeli
+  const nc = seed().courses; nc[3].comps[0].w = 35;
+  D.w.localStorage.setItem('courses', JSON.stringify(nc));
+  D.w.dispatchEvent(new D.w.StorageEvent('storage', { key: 'courses' })); await sleep(150);
+  D.w.eval("runClaudeCmds([{action:'set_grade',course:'MATH 219',comp:'Final',score:80}])");
+  const after = JSON.parse(D.w.localStorage.getItem('courses'));
+  check('başka sekmenin yazdığı korunur', after[3].comps[0].w === 35 && after[0].comps[0].date === at(15) && after[1].comps[0].s === 80, after);
+  const errs = [A, D, ov, last, none].flatMap(D => D.errors);
   check('konsol hatası yok', !errs.length, errs);
   console.log(`\n${ok} ok, ${fail} fail`); process.exit(fail ? 1 : 0);
 })();
