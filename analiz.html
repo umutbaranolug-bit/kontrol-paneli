@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Analiz — Kontrol Paneli</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0F141B">
+<meta name="theme-color" content="#F3F1EC">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!--
   Analiz paneli — ana panelin ikinci ekranı.
   SALT OKUNUR: localStorage'dan okur, hiçbir anahtara yazmaz, sync'e karışmaz.
@@ -17,45 +17,48 @@
 -->
 <style>
 :root{
-  --bg: oklch(21.5% 0.017 264);
-  --surface: oklch(26% 0.018 264);
-  --surface2: oklch(30% 0.019 264);
-  --border: oklch(37% 0.02 264);
-  --border-soft: oklch(32.5% 0.018 264);
-  --text: oklch(93% 0.008 264);
-  --muted: oklch(69% 0.02 264);
-  --accent: oklch(80% 0.16 78);
-  --teal: oklch(77% 0.11 195);
-  --danger: oklch(68% 0.16 25);
-  --h0: oklch(30% 0.019 264);
-  --h1: oklch(42% 0.06 195);
-  --h2: oklch(55% 0.085 195);
-  --h3: oklch(67% 0.10 195);
-  --h4: oklch(80% 0.12 195);
-  color-scheme: dark;
+  /* index.html v2 ile aynı açık tema; değişken adları ve anlamları da aynı.
+     Tema değişirse ikisi birlikte güncellenmeli. */
+  --bg: #F3F1EC;
+  --surface: #FFFFFF;
+  --surface2: #F3F1EC;
+  --border: #E3E0D8;
+  --border-input: #8F8B82;
+  --border-soft: #EEEBE4;
+  --text: #15161A;
+  --muted: #5F5E5A;
+  --accent: #A8520A;
+  --teal: #2340F0;
+  --danger: #C0352B;
+  --soft: #E6EAFE;
+  --soft-ink: #1A30B8;
+  /* Odak haritası: açık zeminde az → çok = açık → koyu (koyu temadakinin tersi). */
+  --h0: #EEEBE4;
+  --h1: #C3CCFC;
+  --h2: #8797F8;
+  --h3: #2340F0;
+  --h4: #13208A;
+  --none: #B9B5AB; /* aktif/pasif ayrımı bilinmeyen süre, kredi payı çubuğu */
+  color-scheme: light;
 }
 *{box-sizing:border-box; margin:0; padding:0;}
-body{background:
-    radial-gradient(1100px 700px at 12% -8%, oklch(80% 0.16 78 / .07), transparent 60%),
-    radial-gradient(900px 650px at 100% 4%, oklch(77% 0.11 195 / .08), transparent 58%),
-    var(--bg);
-  background-attachment:fixed; color:var(--text); font-family:'Inter',system-ui,sans-serif; font-size:15px; line-height:1.5; min-height:100vh; -webkit-font-smoothing:antialiased;}
-.wrap{max-width:980px; margin:0 auto; padding:24px 16px 80px;}
+body{background:var(--bg); color:var(--text); font-family:'Geist',system-ui,sans-serif; font-size:15px; line-height:1.5; min-height:100vh; font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased;}
+.wrap{max-width:1080px; margin:0 auto; padding:24px 20px 80px;}
 header{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:4px;}
-h1{font-family:'Space Grotesk',sans-serif; font-size:21px; font-weight:700; letter-spacing:-0.02em;}
-h1 span{color:var(--teal); font-weight:500;}
-a.back{color:var(--muted); text-decoration:none; font-size:13px; border:1px solid var(--border); border-radius:9px; padding:7px 12px; background:var(--surface);}
-a.back:hover{color:var(--text); border-color:var(--teal);}
+h1{font-size:21px; font-weight:700; letter-spacing:-0.02em;}
+h1 span{color:var(--muted); font-weight:500;}
+a.back{color:var(--text); text-decoration:none; font-size:13.5px; font-weight:500; border:1px solid #D6D3CB; border-radius:8px; padding:8px 14px; background:var(--surface);}
+a.back:hover{border-color:var(--text);}
 a:focus-visible, select:focus-visible{outline:2px solid var(--teal); outline-offset:2px;}
 .sub{color:var(--muted); font-size:12.5px; margin-bottom:18px;}
-h2{font-family:'Space Grotesk',sans-serif; font-size:16px; font-weight:700; letter-spacing:-0.01em; margin:26px 0 10px; display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;}
-h2 small{font-family:'Inter',sans-serif; font-weight:400; font-size:12px; color:var(--muted);}
-.card{background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:16px 18px; margin-bottom:12px; box-shadow:0 1px 2px oklch(0% 0 0 / .22);}
+h2{font-size:17px; font-weight:600; letter-spacing:-0.01em; margin:26px 0 10px; display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;}
+h2 small{font-weight:400; font-size:12px; color:var(--muted);}
+.card{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px 18px; margin-bottom:12px;}
 .muted{color:var(--muted); font-size:13px;}
 .kpis{display:grid; grid-template-columns:repeat(4,1fr); gap:10px;}
 .kpi{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 14px;}
 .kpi .l{font-size:11px; color:var(--muted); letter-spacing:.06em; text-transform:uppercase;}
-.kpi .v{font-family:'JetBrains Mono',monospace; font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; margin-top:2px;}
+.kpi .v{ font-size:24px; font-weight:600; letter-spacing:-0.02em; font-variant-numeric:tabular-nums; margin-top:2px;}
 .kpi .d{font-size:12px; color:var(--muted);}
 .up{color:var(--teal);} .down{color:var(--danger);} .warn{color:var(--accent);}
 .ins{display:flex; gap:10px; padding:9px 0; border-bottom:1px solid var(--border-soft); font-size:14px;}
@@ -63,32 +66,32 @@ h2 small{font-family:'Inter',sans-serif; font-weight:400; font-size:12px; color:
 .ins .ic{flex:none; width:22px; text-align:center;}
 .ins b{color:var(--text);}
 svg{display:block; width:100%; height:auto;}
-svg text{font-family:'JetBrains Mono',monospace; fill:var(--muted);}
+svg text{ fill:var(--muted);}
 .legend{display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:8px; align-items:center;}
 .sw{display:inline-block; width:10px; height:10px; border-radius:3px; vertical-align:-1px; margin-right:4px;}
 table{width:100%; border-collapse:collapse; font-size:13.5px;}
 th{font-size:11px; font-weight:500; color:var(--muted); text-align:left; letter-spacing:.05em; text-transform:uppercase; padding:0 6px 8px;}
 td{padding:8px 6px; border-top:1px solid var(--border-soft); vertical-align:middle;}
-td.num{font-family:'JetBrains Mono',monospace; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap;}
+td.num{ font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap;}
 .bar2{position:relative; height:16px; min-width:90px;}
 .bar2 i{position:absolute; left:0; height:6px; border-radius:3px;}
-.bar2 i.cr{top:1px; background:var(--border);}
+.bar2 i.cr{top:1px; background:var(--none);}
 .bar2 i.tm{top:9px; background:var(--teal);}
 .bar2 i.tm.low{background:var(--danger);}
 .cal{display:grid; grid-template-columns:repeat(7,1fr) 56px; gap:4px;}
-.cal .hd{font-size:10.5px; color:var(--muted); text-align:center; font-family:'JetBrains Mono',monospace;}
+.cal .hd{font-size:10.5px; color:var(--muted); text-align:center;}
 .cal .c{min-height:52px; background:var(--surface2); border:1px solid var(--border-soft); border-radius:8px; padding:4px 5px; font-size:10.5px; position:relative; overflow:hidden;}
 .cal .c.past{opacity:.35;}
-.cal .c.today{border-color:var(--accent);}
-.cal .c .n{font-family:'JetBrains Mono',monospace; color:var(--muted);}
-.cal .c .ev{display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:10px; line-height:1.35; font-weight:600;}
+.cal .c.today{border-color:var(--teal); box-shadow:inset 0 0 0 1px var(--teal);}
+.cal .c .n{ color:var(--muted);}
+.cal .c .ev{display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:10px; line-height:1.35; font-weight:600; border-radius:4px; padding:1px 4px; margin-top:2px;}
 .cal .c .ev .sh{display:none;}
-.cal .c .ev.exam{color:var(--danger);} .cal .c .ev.hw{color:var(--accent);} .cal .c .ev.lab{color:var(--teal);} .cal .c .ev.other{color:var(--muted);}
-.cal .c .rv{position:absolute; right:4px; top:3px; font-family:'JetBrains Mono',monospace; font-size:9.5px; color:var(--teal);}
+.cal .c .ev.exam{color:var(--danger); background:#FBE9E7;} .cal .c .ev.hw{color:var(--accent); background:#FBEFE0;} .cal .c .ev.lab{color:var(--soft-ink); background:var(--soft);} .cal .c .ev.other{color:var(--muted);}
+.cal .c .rv{position:absolute; right:4px; top:3px; font-size:9.5px; color:var(--teal);}
 .cal .wk{font-size:10.5px; color:var(--muted); display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; line-height:1.3;}
-.cal .wk b{font-family:'JetBrains Mono',monospace; font-size:15px;}
+.cal .wk b{ font-size:15px;}
 .empty{color:var(--muted); font-size:13px; padding:6px 0;}
-select{background:var(--surface2); border:1px solid oklch(57% 0.02 264); color:var(--text); border-radius:8px; padding:5px 8px; font-family:inherit; font-size:12.5px;}
+select{background:var(--surface); border:1px solid var(--border-input); color:var(--text); border-radius:8px; padding:5px 8px; font-family:inherit; font-size:12.5px;}
 .grid2{display:grid; grid-template-columns:1fr 1fr; gap:12px;}
 .grid2 > .card{margin-bottom:0;}
 @media (max-width:640px){
@@ -96,7 +99,7 @@ select{background:var(--surface2); border:1px solid oklch(57% 0.02 264); color:v
   .grid2{grid-template-columns:1fr;}
   .cal{grid-template-columns:repeat(7,1fr) 38px; gap:3px;}
   .cal .c{min-height:46px; padding:3px 3px;}
-  .cal .c .ev{font-size:9px;}
+  .cal .c .ev{font-size:9px; padding:1px 2px;}
   .cal .c .ev .lg{display:none;} .cal .c .ev .sh{display:inline;}
   .cal .c .ev{white-space:normal; line-height:1.15;}
   table{font-size:12.5px;} td,th{padding-left:3px; padding-right:3px;} .bar2{min-width:60px;}
@@ -125,7 +128,7 @@ select{background:var(--surface2); border:1px solid oklch(57% 0.02 264); color:v
 
   <h2>Haftalık trend <small>son 12 hafta · Pzt–Paz</small></h2>
   <div class="card"><div id="trend"></div>
-    <div class="legend"><span><i class="sw" style="background:var(--teal)"></i>aktif saat (soru/tekrar)</span><span><i class="sw" style="background:var(--h1)"></i>pasif saat (okuma)</span><span><i class="sw" style="background:var(--accent)"></i>aktif oran %</span><span>— — 12 hafta ortalaması</span></div>
+    <div class="legend"><span><i class="sw" style="background:var(--teal)"></i>aktif saat (soru/tekrar)</span><span><i class="sw" style="background:var(--h1)"></i>pasif saat (okuma)</span><span><i class="sw" style="background:var(--none)"></i>modu kayıtsız</span><span><i class="sw" style="background:var(--accent)"></i>aktif oran %</span><span>— — 12 hafta ortalaması</span></div>
   </div>
 
   <h2>Ders başına zaman ↔ kredi <small>
@@ -136,7 +139,7 @@ select{background:var(--surface2); border:1px solid oklch(57% 0.02 264); color:v
 
   <h2>Önümüzdeki 4 hafta <small>deadlineler + düşecek tekrarlar</small></h2>
   <div class="card"><div class="cal" id="cal"></div>
-    <div class="legend"><span style="color:var(--danger)">■ sınav</span><span style="color:var(--accent)">■ ödev</span><span style="color:var(--teal)">■ lab</span><span><span style="color:var(--teal); font-family:'JetBrains Mono',monospace;">↻3</span> o gün düşen tekrar</span></div>
+    <div class="legend"><span style="color:var(--danger)">■ sınav</span><span style="color:var(--accent)">■ ödev</span><span style="color:var(--teal)">■ lab</span><span><span style="color:var(--teal);">↻3</span> o gün düşen tekrar</span></div>
   </div>
 
   <div class="grid2">
@@ -243,7 +246,7 @@ function renderHeat(){
       const day = addDays(start, 7*w + d); if(day > t) continue;
       const k = ymd(day), m = +D.focus[k] || 0;
       const isT = dayDiff(day, t) === 0;
-      cells += `<rect x="${left + w*(cs+gap)}" y="${top + d*(cs+gap)}" width="${cs}" height="${cs}" rx="3" fill="${heatColor(m)}" ${isT?'stroke="var(--accent)" stroke-width="1.5"':''}><title>${k} · ${m} dk</title></rect>`;
+      cells += `<rect x="${left + w*(cs+gap)}" y="${top + d*(cs+gap)}" width="${cs}" height="${cs}" rx="3" fill="${heatColor(m)}" ${isT?'stroke="var(--text)" stroke-width="1.5"':''}><title>${k} · ${m} dk</title></rect>`;
     }
   }
   const lbl = [0,2,4].map(d=>`<text x="0" y="${top + d*(cs+gap) + 10}" font-size="9">${DSHORT[d]}</text>`).join('');
@@ -255,7 +258,7 @@ function renderHeat(){
   while((+D.focus[ymd(addDays(t,-i))]||0) > 0){ streak++; i++; }
   document.getElementById('heat').innerHTML =
     `<svg style="max-width:560px" viewBox="0 0 ${w} ${h}" role="img" aria-label="Son 16 haftanın günlük çalışma haritası">${months}${lbl}${cells}</svg>
-     <div class="muted" style="margin-top:8px; font-size:12px;">${span} günün <b style="color:var(--text)">${days}</b>'inde çalışılmış · güncel seri <b style="color:var(--accent)">${streak} gün</b></div>`;
+     <div class="muted" style="margin-top:8px; font-size:12px;">${span} günün <b style="color:var(--text)">${days}</b>'inde çalışılmış · güncel seri <b style="color:var(--teal)">${streak} gün</b></div>`;
 }
 
 // ---------- Haftalık trend ----------
@@ -281,7 +284,7 @@ function renderTrend(){
   weeks.forEach((w, i) => {
     const x = L + i*bw + bw*0.18, bwi = bw*0.64;
     let yy = y(0);
-    [['u','var(--h2)'],['p','var(--h1)'],['a','var(--teal)']].forEach(([k,col]) => {
+    [['u','var(--none)'],['p','var(--h1)'],['a','var(--teal)']].forEach(([k,col]) => {
       const hgt = (H-T-B)*(w[k]/60)/top; if(hgt <= 0) return;
       yy -= hgt; bars += `<rect x="${x}" y="${yy}" width="${bwi}" height="${hgt}" fill="${col}" ${w.partial?'opacity=".55"':''}/>`;
     });
@@ -290,8 +293,9 @@ function renderTrend(){
     if((N-1-i) % (sm ? 3 : 2) === 0) bars += `<text x="${x + bwi/2}" y="${H-8}" font-size="9" text-anchor="middle" ${w.partial?'fill="var(--accent)"':''}>${w.partial?'bu hf':lbl}</text>`;
     if(w.pct !== null) pts.push([x + bwi/2, yp(w.pct)]);
   });
-  const line = pts.length > 1 ? `<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="1.5"/>` : '';
-  const dots = pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.5" fill="var(--accent)"/>`).join('');
+  // Beyaz kontur: turuncu çizgi koyu mavi çubuğun üstünde kaybolmasın
+  const line = pts.length > 1 ? `<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--surface)" stroke-width="4"/><polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="1.5"/>` : '';
+  const dots = pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="var(--accent)" stroke="var(--surface)" stroke-width="1.5"/>`).join('');
   const avgL = avg ? `<line x1="${L}" x2="${W-R}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--text)" stroke-opacity=".5" stroke-dasharray="4 4"/><text x="${L+4}" y="${y(avg)-4}" font-size="9" fill="var(--text)">ort ${avg.toFixed(1)}s</text>` : '';
   document.getElementById('trend').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Son 12 haftanın haftalık çalışma saatleri">${g}${bars}${avgL}${line}${dots}</svg>`;
   return {weeks, avg};
@@ -334,7 +338,7 @@ function renderCourses(){
       <td class="num">${hrs(r.m)}s</td>
       <td class="num hide-sm">${esc(r.c.expect||r.c.target||'—')}</td></tr>`).join('');
   el.innerHTML = `<table><thead><tr><th>Ders</th><th style="text-align:right">Kr</th><th>kredi ▬ / zaman ▬</th><th style="text-align:right">pay</th><th style="text-align:right">saat</th><th class="hide-sm" style="text-align:right">beklenen</th></tr></thead><tbody>${body}</tbody></table>
-    <div class="muted" style="margin-top:10px; font-size:12px;">Gri çubuk = dersin toplam krediden payı (GPA'ya ağırlığı). Turkuaz = bu aralıkta kronometreye o ders etiketiyle giren zamanın payı. <span class="down">Kırmızı</span> = zaman payı kredi payının %60'ının altında.
+    <div class="muted" style="margin-top:10px; font-size:12px;">Gri çubuk = dersin toplam krediden payı (GPA'ya ağırlığı). Mavi = bu aralıkta kronometreye o ders etiketiyle giren zamanın payı. <span class="down">Kırmızı</span> = zaman payı kredi payının %60'ının altında.
     ${R.other ? ' Hiçbir derse eşleşmeyen etiketli süre: <b>'+hrs(R.other)+'s</b> (etiketi ders koduyla yazarsan buraya düşer).' : ''}</div>`;
   return R;
 }
@@ -380,7 +384,7 @@ function renderUrge(){
   const W = 300, H = 110, L = 4, B = 18, bw = (W-2*L)/order.length;
   let s = '';
   order.forEach((h,i) => { const v = bins[h], hh = (H-B-8)*v/mx;
-    s += `<rect x="${L+i*bw+1}" y="${H-B-hh}" width="${bw-2}" height="${Math.max(v?2:1,hh)}" rx="2" fill="${v===mx?'var(--danger)':'var(--accent)'}" opacity="${v?1:.2}"><title>${pad(h)}:00 · ${v} dürtü</title></rect>`;
+    s += `<rect x="${L+i*bw+1}" y="${H-B-hh}" width="${bw-2}" height="${Math.max(v?2:1,hh)}" rx="2" fill="${v===mx?'var(--danger)':v?'var(--h2)':'var(--border)'}"><title>${pad(h)}:00 · ${v} dürtü</title></rect>`;
     if(h % 3 === 1) s += `<text x="${L+i*bw+bw/2}" y="${H-5}" font-size="8.5" text-anchor="middle">${pad(h)}</text>`; });
   const peak = order.reduce((a,h)=>bins[h]>bins[a]?h:a, order[0]);
   const rs = Object.entries(byR).sort((a,b)=>b[1]-a[1]).map(([r,c])=>`${URGE_LBL[r]||esc(r)} <b>${Math.round(100*c/n)}%</b>`).join(' · ');
@@ -402,9 +406,9 @@ function renderSleep(){
   B.forEach(b => b.avg = b.n ? b.sum/b.n : null);
   const mx = Math.max(60, ...B.map(b=>b.avg||0));
   el.innerHTML = B.map(b => `<div style="display:flex; align-items:center; gap:8px; margin:7px 0; font-size:12.5px;">
-      <span style="width:44px; font-family:'JetBrains Mono',monospace; color:var(--muted);">${b.l}</span>
+      <span style="width:44px; color:var(--muted);">${b.l}</span>
       <span style="flex:1; height:14px; background:var(--surface2); border-radius:4px; overflow:hidden;"><span style="display:block; height:100%; width:${b.avg?100*b.avg/mx:0}%; background:${b.n>=3?'var(--teal)':'var(--h1)'};"></span></span>
-      <span style="width:84px; text-align:right; font-family:'JetBrains Mono',monospace;">${b.avg===null?'—':hrs(b.avg)+'s'} <span class="muted" style="font-size:10.5px;">n=${b.n}</span></span></div>`).join('') +
+      <span style="width:84px; text-align:right;">${b.avg===null?'—':hrs(b.avg)+'s'} <span class="muted" style="font-size:10.5px;">n=${b.n}</span></span></div>`).join('') +
     '<div class="muted" style="font-size:11.5px; margin-top:6px;">Ortalama çalışma saati, o gece kaç saat uyuduğuna göre. n &lt; 3 olan gruplar soluk — tek tük gün yanıltır.</div>';
   return B;
 }
@@ -422,7 +426,7 @@ function renderPhone(){
   el.innerHTML = `<table><thead><tr><th>Telefon</th><th style="text-align:right">blok</th><th>dk / blok</th><th style="text-align:right">dürtü / saat</th><th class="hide-sm" style="text-align:right">toplam</th></tr></thead><tbody>` +
     PH.map(([k, l]) => { const a = agg[k], avg = a.n ? a.min/a.n : null, uph = a.min >= 30 ? a.u/(a.min/60) : null;
       return `<tr><td style="white-space:nowrap">${l}</td><td class="num">${a.n}</td>
-        <td><div style="display:flex; align-items:center; gap:6px;"><span style="flex:1; height:10px; background:var(--surface2); border-radius:3px; overflow:hidden; min-width:50px;"><span style="display:block; height:100%; width:${avg?100*avg/mx:0}%; background:${k==='uzak'?'var(--teal)':k==='sessiz'?'var(--accent)':'var(--danger)'};"></span></span><span class="num" style="font-family:'JetBrains Mono',monospace; font-size:12px;">${avg===null?'—':Math.round(avg)}</span></div></td>
+        <td><div style="display:flex; align-items:center; gap:6px;"><span style="flex:1; height:10px; background:var(--surface2); border-radius:3px; overflow:hidden; min-width:50px;"><span style="display:block; height:100%; width:${avg?100*avg/mx:0}%; background:${k==='uzak'?'var(--teal)':k==='sessiz'?'var(--accent)':'var(--danger)'};"></span></span><span class="num" style=" font-size:12px;">${avg===null?'—':Math.round(avg)}</span></div></td>
         <td class="num">${uph===null?'—':uph.toFixed(1)}</td><td class="num hide-sm">${hrs(a.min)}s</td></tr>`; }).join('') +
     `</tbody></table><div class="muted" style="font-size:12px; margin-top:8px;">${Math.round(100*agg.uzak.n/tot)}% blokta telefon başka odadaydı. n &lt; 3 olan satırlar henüz anlamlı değil.</div>`;
   return agg;
@@ -437,8 +441,8 @@ function renderMist(){
   const rows = Object.entries(by).sort((a,b)=>b[1].n-a[1].n).slice(0,8), mx = rows[0][1].n;
   el.innerHTML = rows.map(([c,v]) => `<div style="display:flex; align-items:center; gap:8px; margin:6px 0; font-size:12.5px;">
      <span style="width:76px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(c)}</span>
-     <span style="flex:1; height:12px; background:var(--surface2); border-radius:4px; overflow:hidden;"><span style="display:block; height:100%; width:${100*v.n/mx}%; background:var(--accent);"></span></span>
-     <span style="width:92px; text-align:right; font-family:'JetBrains Mono',monospace;">${v.n} <span class="muted" style="font-size:10.5px;">· 30g ${v.r}</span></span></div>`).join('') +
+     <span style="flex:1; height:12px; background:var(--surface2); border-radius:4px; overflow:hidden;"><span style="display:block; height:100%; width:${100*v.n/mx}%; background:var(--teal);"></span></span>
+     <span style="width:92px; text-align:right;">${v.n} <span class="muted" style="font-size:10.5px;">· 30g ${v.r}</span></span></div>`).join('') +
     `<div class="muted" style="font-size:11.5px; margin-top:6px;">${D.mistakes.length} kayıt · "neden" alanı dolu: %${Math.round(100*D.mistakes.filter(m=>m.se||m.why).length/D.mistakes.length)}</div>`;
 }
 function renderCalib(){
@@ -453,7 +457,7 @@ function renderCalib(){
       <span style="width:76px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(x.c)}</span>
       <span style="flex:1; height:12px; position:relative; background:var(--surface2); border-radius:4px;"><span style="position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:var(--muted);"></span>
         <span style="position:absolute; top:0; bottom:0; ${x.b>=0?'left:50%':'right:50%'}; width:${w}%; background:${x.b>8?'var(--danger)':x.b<-8?'var(--teal)':'var(--muted)'}; border-radius:3px;"></span></span>
-      <span style="width:72px; text-align:right; font-family:'JetBrains Mono',monospace;">${x.b>0?'+':''}${x.b} <span class="muted" style="font-size:10.5px;">n=${x.n}</span></span></div>`; }).join('') +
+      <span style="width:72px; text-align:right;">${x.b>0?'+':''}${x.b} <span class="muted" style="font-size:10.5px;">n=${x.n}</span></span></div>`; }).join('') +
     `<div class="muted" style="font-size:11.5px; margin-top:6px;">Sağa (kırmızı) = bildiğini sandığından az biliyorsun. Genel sapma <b style="color:var(--text)">${all>0?'+':''}${all}</b> puan.</div>`;
   return {all, list};
 }
