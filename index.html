@@ -1089,6 +1089,7 @@ let pauseLog = sget('pauseLog', {}); // {yyyy-mm-dd: saniye}
 let telLog = sget('telLog', {});     // {yyyy-mm-dd: saniye} — "Telefona baktım" molaları (pauseLog'un içinde de sayılır)
 let sleepLog = sget('sleepLog', {}); // [ÖZELLİK 4] {yyyy-mm-dd: {h:saat, bed:'23:30', wake:'07:00'}}
 let phoneLog = sget('phoneLog', {}); // {yyyy-mm-dd: {uzak|sessiz|yanimda: {n:blok, min:dk, u:dürtü}}}
+let fixLog = sget('fixLog', []);     // [{id,date,from:{f,t,m,p},to}] — set_focus_day düzeltmelerinin eski değerleri; hiçbir düzeltme iz bırakmadan kaybolmaz
 let modeLog = sget('modeLog', {});   // [ÖZELLİK 5] {yyyy-mm-dd: {aktif:dk, pasif:dk}} — retrieval practice oranı
 // [ÖZELLİK 10] Akşam penceresi ayarları — staj/ders bloklarından sonra gerçekten kalan süre
 const SET0 = {bed:'23:30', pay:90, dkSoru:8, dkTekrar:6, minDay:25};
@@ -3239,11 +3240,42 @@ function upsertCourse(o){
   return addedDl;
 }
 
+// Unutulmuş sayaç günlerini düzeltir (22 Ara): toplam + ders + mod + telefon dakikaları birlikte iner, yoksa grafikler
+// birbirini tutmaz. Eski değerler fixLog'a yazılır. `from` şart: gün bu arada değiştiyse üstüne yazılmaz, hata verir.
+function setFocusDay(date, min, from, course){
+  const cur = focusLog[date] || 0;
+  if(cur !== from) throw new Error(date+' şu an '+cur+' dk, komut '+from+' dk bekliyordu — dokunulmadı');
+  // o oranda küçült/büyüt; yuvarlama farkı en büyük kaleme gider, toplam tam tutar
+  const scale = (o, total) => {
+    const ks = Object.keys(o), sum = ks.reduce((a,k)=>a+(+o[k]||0), 0), r = {};
+    if(!sum) return null;
+    ks.forEach(k => r[k] = Math.round((+o[k]||0)*total/sum));
+    r[ks.reduce((a,k)=>(+o[k]||0) > (+o[a]||0) ? k : a)] += total - ks.reduce((a,k)=>a+r[k], 0);
+    return r;
+  };
+  const copy = v => v === undefined ? null : JSON.parse(JSON.stringify(v));
+  fixLog.push({id:Date.now()+fixLog.length, date, from:{f:cur, t:copy(tagLog[date]), m:copy(modeLog[date]), p:copy(phoneLog[date])}, to:min});
+  focusLog[date] = min;
+  if(course) tagLog[date] = {[course]: min};
+  else if(tagLog[date]){
+    const tSum = Object.values(tagLog[date]).reduce((a,v)=>a+(+v||0), 0);   // etiketsiz çalışma varsa oranı korunur
+    tagLog[date] = scale(tagLog[date], cur ? Math.round(tSum*min/cur) : min) || tagLog[date];
+  }
+  modeLog[date] = scale(modeLog[date] || {}, min) || {aktif:min, pasif:0};
+  const ph = phoneLog[date];
+  if(ph){
+    const mins = {}; Object.keys(ph).forEach(k => mins[k] = ph[k].min || 0);
+    if(Object.values(mins).reduce((a,v)=>a+v, 0) > min){ const r = scale(mins, min); Object.keys(ph).forEach(k => ph[k].min = r[k]); }
+  }
+  sset('fixLog', fixLog); sset('focusLog', focusLog); sset('tagLog', tagLog); sset('modeLog', modeLog); sset('phoneLog', phoneLog);
+}
+
 // ---------- Claude'dan yapıştır ----------
 // Sabit, dar bir şema. Hiçbir alan doğrudan HTML'e basılmaz (esc() ile geçer).
 // add_* eylemleri yalnızca ekler. v2'deki temizlik eylemleri (archive_review, archive_mistakes,
 // rename_course) kayıt silmez — arşiv bayrağı koyar ya da ders adını birleştirir;
 // tek istisna remove_triage: yalnızca id'si açıkça verilen triyaj konularını kaldırır.
+// set_focus_day bir günün dakikasını düzeltir, eski değeri fixLog'da saklar.
 // Umut (28 Kas): "bazen ekliyorum ama ne eklediğimi bilmiyorum" — uygulanan eylemler okunur tek satıra çevrilir.
 // Aynı deadline'a giden triyaj konuları, tekrar kartları vb. gruplanır; uzun listeler ilk 4 öğe + "…" ile kısalır.
 function claudeSummary(list){
@@ -3263,6 +3295,7 @@ function claudeSummary(list){
   (by.archive_mistakes||[]).forEach(c => out.push(c.course + ' hataları arşivlendi'));
   (by.rename_course||[]).forEach(c => out.push(c.from + ' → ' + c.to));
   (by.remove_triage||[]).forEach(c => out.push(c.deadline_title + ' triyajı −' + (c.ids||[]).length + ' konu'));
+  (by.set_focus_day||[]).forEach(c => out.push(tr(String(c.date).trim()) + ' çalışma: ' + c.from + ' → ' + c.min + ' dk'));
   return out.join(' · ');
 }
 function claudeApplyStatus(msg, ok){
@@ -3278,6 +3311,11 @@ function findDeadlineByTitle(title){
 }
 // Komutları uygulayan çekirdek: DOM'a dokunmaz, sonucu döner. Yapıştırma kutusu (applyClaudeAction) ve
 // Drive gelen kutusu (pullInbox, 10 Ara) aynı şema ve doğrulamadan geçsin diye ayrıldı.
+function cmdDate(v, who){
+  const ds = String(v).trim(), dt = new Date(ds+'T00:00');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(ds) || isNaN(dt) || ymd(dt) !== ds) throw new Error(who+' date formatı YYYY-MM-DD değil: '+ds);
+  return ds;
+}
 function runClaudeCmds(cmds){
   // Umut (28 Kas): aynı komut iki kez yapıştırılınca her şey çift ekleniyordu. Var olanı tekrar eklemiyoruz;
   // "zaten vardı" listesine düşer. Karşılaştırma büyük/küçük harf ve fazla boşluk duyarsız. Aynı paket içindeki
@@ -3311,7 +3349,10 @@ function runClaudeCmds(cmds){
           const note = (c.note||'').trim();
           if(!note) throw new Error('note eksik');
           if(mistakes.some(m => nrm(m.note) === nrm(note) && nrm(m.course) === nrm(c.course))){ dups.push('hata kaydı ' + note.slice(0,30)); break; }
-          mistakes.unshift({id:Date.now()+applied, course:(c.course||'').trim(), note, se:(c.why||'').trim(), date:ymd()});
+          // date (22 Ara, isteğe bağlı): kaybolmuş eski kayıtlar gerçek tarihiyle geri konabilsin diye. Liste tarihe göre sıralı kalır.
+          const date = c.date ? cmdDate(c.date, 'add_mistake') : ymd();
+          const at = mistakes.findIndex(m => (m.date||'') <= date);
+          mistakes.splice(at < 0 ? mistakes.length : at, 0, {id:Date.now()+applied, course:(c.course||'').trim(), note, se:(c.why||'').trim(), date});
           sset('mistakes', mistakes); applied++;
           break;
         }
@@ -3323,9 +3364,7 @@ function runClaudeCmds(cmds){
           // tarih verebilsin diye eklendi; geçersiz tarih sessizce yarına düşmez, hata verir.
           let due = ymdPlus(1);
           if(c.date !== undefined && c.date !== null && c.date !== ''){
-            const ds = String(c.date).trim(), dt = new Date(ds+'T00:00');
-            if(!/^\d{4}-\d{2}-\d{2}$/.test(ds) || isNaN(dt) || ymd(dt) !== ds) throw new Error('add_review date formatı YYYY-MM-DD değil: '+ds);
-            due = ds;
+            due = cmdDate(c.date, 'add_review');
           }
           reviews.push({id:Date.now()+applied, topic, course:(c.course||'').trim(), level:0, due, count:0});
           sset('reviews', reviews); applied++;
@@ -3391,6 +3430,15 @@ function runClaudeCmds(cmds){
           sset('triage', triage); applied++;
           break;
         }
+        case 'set_focus_day': {
+          const date = cmdDate(c.date, 'set_focus_day');
+          if(date >= ymd()) throw new Error('set_focus_day yalnızca geçmiş günler için: '+date);
+          if(!Number.isInteger(c.min) || c.min < 0 || c.min > 1440) throw new Error('min 0–1440 arası tam sayı olmalı');
+          if(!Number.isInteger(c.from)) throw new Error('from eksik (günün şu anki dakikası)');
+          if((focusLog[date]||0) === c.min){ dups.push(date + ' ' + c.min + ' dk'); break; }
+          setFocusDay(date, c.min, c.from, (c.course||'').trim()); applied++;
+          break;
+        }
         default:
           throw new Error('bilinmeyen action: '+c.action);
       }
@@ -3421,7 +3469,7 @@ function applyClaudeAction(){
 }
 
 function exportData(){
-  const keys=['deadlines','schedule','prio','focusLog','reviews','mistakes','triage','chrono','tagLog','urgeLog','breakLog','pauseLog','telLog','sleepLog','modeLog','calibLog','tierLog','settings','term','terms','courses','gpaBase','phoneLog','planLog','inboxDone'];
+  const keys=['deadlines','schedule','prio','focusLog','reviews','mistakes','triage','chrono','tagLog','urgeLog','breakLog','pauseLog','telLog','sleepLog','modeLog','calibLog','tierLog','settings','term','terms','courses','gpaBase','phoneLog','planLog','inboxDone','fixLog'];
   const dump={};
   keys.forEach(k=>dump[k]=sget(k,null));
   try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k.startsWith('review-')) dump[k]=sget(k,null); } }catch(e){}
@@ -3436,7 +3484,7 @@ function importData(ev){
   r.onload=()=>{ try{
     const dump=JSON.parse(r.result);
     Object.entries(dump).forEach(([k,v])=>{ if(v!==null) sset(k,v); });
-    deadlines=sget('deadlines',[]); schedule=sget('schedule',[]); focusLog=sget('focusLog',{}); tagLog=sget('tagLog',{}); urgeLog=sget('urgeLog',{}); breakLog=sget('breakLog',{}); pauseLog=sget('pauseLog',{}); telLog=sget('telLog',{}); sleepLog=sget('sleepLog',{}); modeLog=sget('modeLog',{}); phoneLog=sget('phoneLog',{}); calibLog=sget('calibLog',[]); tierLog=sget('tierLog',{}); reviews=sget('reviews',[]); mistakes=sget('mistakes',[]); triage=sget('triage',{}); planLog=sget('planLog',{}); courses=sget('courses',[]); gpaBase=Object.assign(GB0(),sget('gpaBase',{})||{}); settings=Object.assign({},SET0,sget('settings',{})||{}); renderSettings(); renderCourses();
+    deadlines=sget('deadlines',[]); schedule=sget('schedule',[]); focusLog=sget('focusLog',{}); tagLog=sget('tagLog',{}); urgeLog=sget('urgeLog',{}); breakLog=sget('breakLog',{}); pauseLog=sget('pauseLog',{}); telLog=sget('telLog',{}); sleepLog=sget('sleepLog',{}); modeLog=sget('modeLog',{}); fixLog=sget('fixLog',[]); phoneLog=sget('phoneLog',{}); calibLog=sget('calibLog',[]); tierLog=sget('tierLog',{}); reviews=sget('reviews',[]); mistakes=sget('mistakes',[]); triage=sget('triage',{}); planLog=sget('planLog',{}); courses=sget('courses',[]); gpaBase=Object.assign(GB0(),sget('gpaBase',{})||{}); settings=Object.assign({},SET0,sget('settings',{})||{}); renderSettings(); renderCourses();
     prio=sget('prio',null)||PRIO0(); if(!Array.isArray(prio.items)||prio.items.length!==3) prio=PRIO0(); prio.items.forEach(x=>{if(typeof x.w!=='string')x.w='';}); prioRoll();
     ch=sget('chrono',null)||CH0(); if(ch.day!==ymd()) ch=CH0(); chLoop(); chRender();
     normalizePlans();
@@ -3453,7 +3501,7 @@ function importData(ev){
 // birbirinin üstüne hangi sürümden geldiğini taşıyor, gerçek bir çatal
 // (fork) varsa otomatik seçmek yerine soruyor ve kaybeden tarafı önce
 // dosyaya yedekliyor.
-const SYNC_KEYS = ['deadlines','schedule','prio','focusLog','reviews','mistakes','triage','chrono','tagLog','urgeLog','breakLog','pauseLog','telLog','sleepLog','modeLog','calibLog','tierLog','settings','lastExport','term','terms','courses','gpaBase','phoneLog','planLog','inboxDone'];
+const SYNC_KEYS = ['deadlines','schedule','prio','focusLog','reviews','mistakes','triage','chrono','tagLog','urgeLog','breakLog','pauseLog','telLog','sleepLog','modeLog','calibLog','tierLog','settings','lastExport','term','terms','courses','gpaBase','phoneLog','planLog','inboxDone','fixLog'];
 let syncPushTimer = null, syncDirty = false;
 
 function syncUrl(){ try{ return localStorage.getItem('syncUrl')||''; }catch(e){ return ''; } }
@@ -3503,7 +3551,7 @@ function collectData(){
 function applyRemote(d){
   Object.entries(d).forEach(([k,v]) => { if(v!==null && v!==undefined) ssetRaw(k, v); });
   deadlines=sget('deadlines',[]); schedule=sget('schedule',[]);
-  focusLog=sget('focusLog',{}); tagLog=sget('tagLog',{}); urgeLog=sget('urgeLog',{}); breakLog=sget('breakLog',{}); pauseLog=sget('pauseLog',{}); telLog=sget('telLog',{}); sleepLog=sget('sleepLog',{}); modeLog=sget('modeLog',{}); phoneLog=sget('phoneLog',{}); calibLog=sget('calibLog',[]); tierLog=sget('tierLog',{}); reviews=sget('reviews',[]); mistakes=sget('mistakes',[]); triage=sget('triage',{}); planLog=sget('planLog',{}); courses=sget('courses',[]); gpaBase=Object.assign(GB0(),sget('gpaBase',{})||{}); settings=Object.assign({},SET0,sget('settings',{})||{}); renderSettings(); renderCourses();
+  focusLog=sget('focusLog',{}); tagLog=sget('tagLog',{}); urgeLog=sget('urgeLog',{}); breakLog=sget('breakLog',{}); pauseLog=sget('pauseLog',{}); telLog=sget('telLog',{}); sleepLog=sget('sleepLog',{}); modeLog=sget('modeLog',{}); fixLog=sget('fixLog',[]); phoneLog=sget('phoneLog',{}); calibLog=sget('calibLog',[]); tierLog=sget('tierLog',{}); reviews=sget('reviews',[]); mistakes=sget('mistakes',[]); triage=sget('triage',{}); planLog=sget('planLog',{}); courses=sget('courses',[]); gpaBase=Object.assign(GB0(),sget('gpaBase',{})||{}); settings=Object.assign({},SET0,sget('settings',{})||{}); renderSettings(); renderCourses();
   prio=sget('prio',null)||PRIO0(); if(!Array.isArray(prio.items)||prio.items.length!==3) prio=PRIO0(); prio.items.forEach(x=>{if(typeof x.w!=='string')x.w='';}); prioRoll();
   ch=sget('chrono',null)||CH0(); if(ch.day!==ymd()) ch=CH0(); ch.u=ch.u||0; ch.su=ch.su||0; ch.bl=ch.bl||10; if(typeof ch.lam!=='number') ch.lam=-1; if(typeof ch.tag!=='string') ch.tag=''; if(typeof ch.auto!=='boolean') ch.auto=true; ch.ls=ch.ls||0; if(ch.mode!=='aktif'&&ch.mode!=='pasif') ch.mode='aktif';
   normalizePlans();
