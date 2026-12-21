@@ -339,6 +339,7 @@ button.btn.ghost:hover{border-color:var(--text); color:var(--text);}
 button.btn.warn{color:#FFFFFF;}
 .tag{font-family:'Geist',system-ui,sans-serif; font-weight:600; font-size:11.5px; background:var(--surface2); border-color:transparent; color:var(--text);}
 .tag.exam{background:#FBE9E7; border-color:transparent;}
+.tag.quiz{color:var(--accent); border-color:var(--accent);}
 .tag.hw{background:#FBEFE0; border-color:transparent;}
 .tag.lab{background:var(--soft); color:var(--soft-ink); border-color:transparent;}
 .countdown{font-family:'Geist',system-ui,sans-serif; font-weight:600;}
@@ -748,6 +749,7 @@ button.v2-day:focus-visible{outline:2px solid #FFFFFF; outline-offset:1px;}
       <input type="date" id="dlDate" aria-label="Deadline tarihi">
       <select id="dlType" aria-label="Deadline türü">
         <option value="exam">Sınav</option>
+        <option value="quiz">Quiz</option>
         <option value="hw">Ödev</option>
         <option value="lab">Lab</option>
         <option value="other">Diğer</option>
@@ -1091,7 +1093,11 @@ function ssetRaw(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(
 function sset(k, v){ ssetRaw(k, v); scheduleSync(); }
 
 const DAYS = ['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
-const TYPE_LABEL = {exam:'SINAV', hw:'ÖDEV', lab:'LAB', other:'DİĞER'};
+const TYPE_LABEL = {exam:'SINAV', quiz:'QUIZ', hw:'ÖDEV', lab:'LAB', other:'DİĞER'};
+// Quiz sınav değildir (22 Ara, Umut): sınav kartına, listesine, sayısına ve gün paylaşımına girmez. Eski kayıtlar ve
+// ODTUClass'tan gelenler "exam"/"other" türünde duruyor; veri değiştirilmez, başlığında "quiz" geçen okunurken quiz sayılır.
+function dlType(d){ return (d.type === 'exam' || d.type === 'other') && /quiz/i.test(d.title||'') ? 'quiz' : d.type; }
+function isExam(d){ return dlType(d) === 'exam'; }
 
 let deadlines = sget('deadlines', []);
 let schedule = sget('schedule', []);
@@ -1343,7 +1349,7 @@ function dlRow(d, showDel){
   const label = n<0?(-n)+'g geçti':(n===0?'BUGÜN':n+' gün');
   return `<div class="item ${d.done?'done':''}">
     <input type="checkbox" ${d.done?'checked':''} onchange="toggleDl(${d.id})" aria-label="${esc(d.title)} tamamlandı" style="accent-color:var(--teal); width:16px; height:16px; cursor:pointer;">
-    <span class="tag ${d.type}">${TYPE_LABEL[d.type]}</span>
+    <span class="tag ${dlType(d)}">${TYPE_LABEL[dlType(d)] || TYPE_LABEL.other}</span>
     <span style="flex:1;">${esc(d.title)}<div class="muted">${new Date(d.date+'T00:00').toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'short'})}</div></span>
     <span class="countdown ${cls}">${label}</span>
     ${showDel?`<button class="del" onclick="delDl(${d.id})" title="Sil" aria-label="${esc(d.title)} deadline'ını sil">✕</button>`:''}
@@ -1776,7 +1782,7 @@ function renderMorning(){
   const parts = [];
 
   // En yakın sınav + en kritik kırmızı konu
-  const exams = deadlines.filter(d=>d.type==='exam'&&!d.done&&daysLeft(d.date)>=0&&daysLeft(d.date)<=14).sort((a,b)=>a.date.localeCompare(b.date));
+  const exams = deadlines.filter(d=>isExam(d)&&!d.done&&daysLeft(d.date)>=0&&daysLeft(d.date)<=14).sort((a,b)=>a.date.localeCompare(b.date));
   if(exams.length){
     const e = exams[0]; const dl = daysLeft(e.date);
     const reds = (triage[e.id]||[]).filter(t=>t.color==='r');
@@ -1975,7 +1981,7 @@ function renderToday(){
   try{ updateTabBadges(); }catch(e){}
   try{ renderBlock(); }catch(e){}
   const now = new Date(); const day = now.getDay();
-  const exams = deadlines.filter(d=>d.type==='exam'&&!d.done&&daysLeft(d.date)>=0&&daysLeft(d.date)<=14).sort((a,b)=>a.date.localeCompare(b.date));
+  const exams = deadlines.filter(d=>isExam(d)&&!d.done&&daysLeft(d.date)>=0&&daysLeft(d.date)<=14).sort((a,b)=>a.date.localeCompare(b.date));
   if(exams.length){
     const e = exams[0]; const reds = (triage[e.id]||[]).filter(t=>t.color==='r').length;
     const dl = daysLeft(e.date);
@@ -2611,7 +2617,7 @@ function renderBlock(){
   let extra = '';
   if(b.kind === 'catchup'){
     const missed = weekBlocks().filter(x => !x.today && x.st !== 'done');
-    const ex = deadlines.filter(d=>d.type==='exam'&&!d.done&&daysLeft(d.date)>=0).sort((a,c)=>a.date.localeCompare(c.date))[0];
+    const ex = deadlines.filter(d=>isExam(d)&&!d.done&&daysLeft(d.date)>=0).sort((a,c)=>a.date.localeCompare(c.date))[0];
     extra = `<div class="pb-pick"><b>Hangi ders?</b> ` + (missed.length
       ? 'Bu hafta tamamlanmayan bloklar: ' + missed.map(x => `<span class="tag">${DAY3[new Date(x.date+'T00:00').getDay()]} · ${esc(x.b.title)} · ${ST_LBL[x.st]}</span>`).join(' ') + ' → en çok kaçan dersi seç.'
       : 'Kaçan blok yok 👍 → Cuma mini-sınavında en düşük çıkan ders' + (ex ? `; o da yoksa en yakın sınav: <b>${esc(ex.title)}</b> (${daysLeft(ex.date)} gün)` : '') + '.')
@@ -2725,7 +2731,7 @@ function renderSuggest(){
     txt = '📋 ' + esc(behind.d.title) + ' · ' + (behind.d.plan.perDay - behind.t.today) + ' soru kaldı'; stag = codeOf(behind.d.title);
     sub = 'Gün ' + behind.t.dayIdx + '/' + behind.d.plan.days + ' · bugünkü hedef ' + behind.d.plan.perDay;
   }
-  const exams = deadlines.filter(d=>d.type==='exam'&&!d.done&&daysLeft(d.date)>=0&&daysLeft(d.date)<=14).sort((a,b)=>a.date.localeCompare(b.date));
+  const exams = deadlines.filter(d=>isExam(d)&&!d.done&&daysLeft(d.date)>=0&&daysLeft(d.date)<=14).sort((a,b)=>a.date.localeCompare(b.date));
   if(!txt && exams.length){
     const ex = exams[0], reds = (triage[ex.id]||[]).filter(t=>t.color==='r');
     if(reds.length){ txt = '🔴 ' + esc(reds[0].topic); sub = esc(ex.title) + ' · kırmızı konu — günün en verimli saatinde bunu çalış'; stag = codeOf(ex.title); }
@@ -3025,7 +3031,7 @@ function buildClaudeSummary(){
   if(upcoming.length){
     upcoming.forEach(d=>{
       const dl = daysLeft(d.date);
-      lines.push('  - '+d.title+' ('+(d.type||'')+') — '+d.date+'  [D-'+dl+']'+(d.plan?'  plan: '+d.plan.perDay+'/gün':''));
+      lines.push('  - '+d.title+' ('+(dlType(d)||'')+') — '+d.date+'  [D-'+dl+']'+(d.plan?'  plan: '+d.plan.perDay+'/gün':''));
     });
   } else lines.push('  (yok)');
   lines.push('');
@@ -3308,7 +3314,7 @@ function upsertCourse(o){
       if(x.w !== undefined && !isNaN(+x.w)) k.w = +x.w;
       if(date) k.date = date;
       if(k.date){
-        const title = code+' '+n, type = /lab/i.test(n) ? 'lab' : 'exam';
+        const title = code+' '+n, type = /lab/i.test(n) ? 'lab' : /quiz/i.test(n) ? 'quiz' : 'exam';
         if(!findDeadlineByTitle(title)){ deadlines.push({id:Date.now()+Math.floor(Math.random()*100000), title, date:k.date, type, done:false}); addedDl++; }
       }
     });
@@ -3406,7 +3412,7 @@ function runClaudeCmds(cmds){
         case 'add_deadline': {
           const title = (c.title||'').trim(), date = (c.date||'').trim();
           if(!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('title/date eksik veya date formatı YYYY-MM-DD değil');
-          const type = ['exam','hw','lab','other'].includes(c.type) ? c.type : 'other';
+          const type = ['exam','quiz','hw','lab','other'].includes(c.type) ? c.type : 'other';
           if(deadlines.some(d => nrm(d.title) === nrm(title) && d.date === date)){ dups.push('deadline ' + title); break; }
           const item = {id:Date.now()+applied, title, date, type, done:false};
           deadlines.push(item); sset('deadlines', deadlines); applied++;
@@ -3907,7 +3913,7 @@ const DSHORT = ['Paz','Pzt','Sal','Çar','Per','Cum','Cmt'];
 function fmtShort(ds){ return new Date(ds+'T00:00').toLocaleDateString('tr-TR',{day:'numeric', month:'short'}); }
 function ymdOff(ds, n){ const d = new Date(ds+'T00:00'); d.setDate(d.getDate()+n); return ymd(d); }
 function examCode(d){ return normCode(codeOf(d.title)); }
-function upcomingExams(){ return deadlines.filter(d=>d.type==='exam' && !d.done && daysLeft(d.date)>=0).sort((a,b)=>a.date.localeCompare(b.date)); }
+function upcomingExams(){ return deadlines.filter(d=>isExam(d) && !d.done && daysLeft(d.date)>=0).sort((a,b)=>a.date.localeCompare(b.date)); }
 function nextExamFor(course){ const k = normCode(course); if(!k) return null; return upcomingExams().find(d=>examCode(d)===k) || null; }
 function courseFor(d){ const k = examCode(d); return (courses||[]).find(c=>normCode(c.code)===k) || null; }
 function rvState(r){
@@ -3923,11 +3929,17 @@ function ratedOn(r, t){ return r.count > 0 && r.due === ymdOff(t, LADDER[r.level
 // dersler listeye doluyordu (86 gecikmiş kalem; MATH sınavından önceki gün ES tekrarı). Yapılmayan kalem ertesi
 // güne borç kalmaz: liste dersin sınava kalan çalışma gününe göre döner, her gün sıradaki üçlü gelir.
 // Bugün değerlendirilen kalem yerini tutar; biri bitince yerine yenisi gelmez.
+// Quizden önceki gün: günün bloğu plandaki derste kalır, kısa hazırlık tekrar listesinden yapılır (o dersin 3 kalemi).
+// Ertesi gün sınav varsa quiz araya girmez.
+function quizTomorrow(){
+  return upcomingExams().some(d=>daysLeft(d.date)===1) ? null
+    : deadlines.find(d=>dlType(d)==='quiz' && !d.done && daysLeft(d.date)===1 && codeOf(d.title)) || null;
+}
 function reviewsToday(){
-  const t = isoToday(), p = planDay(t);
+  const t = isoToday(), qz = quizTomorrow(), p = qz ? {e:qz, back:0} : planDay(t);
   if(p){
     const k = examCode(p.e);
-    const all = k ? reviews.filter(r=>!r.archived && normCode(r.course)===k).sort((a,b)=>a.id-b.id) : [];
+    const all = k ? reviews.filter(r=>!r.archived && normCode(r.course)===k).sort((a,b)=> qz ? b.id-a.id : a.id-b.id) : [];   // quiz son konulardan sorar: yeni kalem önce
     const from = all.length ? (p.back * RV_CAP) % all.length : 0;
     return {exam:p.e, items: all.slice(from).concat(all.slice(0, from)).filter(r=>r.due<=t || ratedOn(r, t)).slice(0, RV_CAP)};
   }
@@ -4042,8 +4054,9 @@ function renderTodayReviews(){
   const el = document.getElementById('todayReviews'); if(!el) return;
   const td = reviewsToday(), t = isoToday(), due = td.items.filter(r=>r.due<=t), done = td.items.length - due.length;
   const code = td.exam ? codeOf(td.exam.title) : '';
-  const empty = done ? 'Bugünün tekrarı bitti ✓' : (code ? `Bugün ${esc(code)} günü, bu derste bekleyen tekrar yok.` : 'Bugün tekrar yok.');
-  el.innerHTML = `<h2>Tekrar <span class="muted">· ${due.length}${code ? ' · bugünün dersi ' + esc(code) : ''}</span></h2>`
+  const empty = done ? 'Bugünün tekrarı bitti ✓' : (code ? `${esc(code)}: bekleyen tekrar yok.` : 'Bugün tekrar yok.');
+  el.innerHTML = `<h2>Tekrar <span class="muted">· ${due.length}${code ? ' · ' + (dlType(td.exam)==='quiz' ? 'yarınki quiz ' : 'bugünün dersi ') + esc(code) : ''}</span></h2>`
+    + (code && dlType(td.exam)==='quiz' ? `<div class="muted" style="padding:4px 0 8px;">${esc(td.exam.title)} yarın. Günün bloğundan sonra kısa bir hazırlık yeter.</div>` : '')
     + (due.length ? due.map(r=>`<div class="v2-rvrow"><div class="v2-rvt"><span class="tag">${esc(r.course||'—')}</span> ${esc(r.topic)}</div>
         <div class="v2-rvb" role="group" aria-label="${esc(r.topic)}: nasıl geçti?"><button class="btn ghost" onclick="rateReview(${r.id},-1)">Zor</button><button class="btn ghost" onclick="rateReview(${r.id},0)">Orta</button><button class="btn ghost" onclick="rateReview(${r.id},1)">Kolay</button></div></div>`).join('')
       : `<div class="muted" style="padding:8px 0;">${empty}</div>`);
@@ -4052,9 +4065,10 @@ function renderTodayReviews(){
 // Dönem şeridi: Günün Akışı'nın aynısı, ölçek gün yerine sınav dönemi
 function termExams(){
   const seen = new Set(), out = [];
-  deadlines.filter(d=>d.type==='exam').forEach(d=>{ const k = examCode(d)+'|'+d.date; if(seen.has(k)) return; seen.add(k); out.push({date:d.date, title:d.title}); });
+  deadlines.filter(d=>isExam(d) && !(d.done && daysLeft(d.date) >= 0)).forEach(d=>{   // günü gelmeden kapatılan kayıt "kaldı" sayılmasın
+    const k = examCode(d)+'|'+d.date; if(seen.has(k)) return; seen.add(k); out.push({date:d.date, title:d.title}); });
   (courses||[]).forEach(c=>(c.comps||[]).forEach(p=>{
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(p.date||'')) return;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(p.date||'') || /quiz/i.test(p.n||'')) return;
     const k = normCode(c.code)+'|'+p.date; if(seen.has(k)) return; seen.add(k); out.push({date:p.date, title:c.code+' '+p.n}); }));
   return out.sort((a,b)=>a.date.localeCompare(b.date));
 }

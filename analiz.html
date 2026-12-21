@@ -344,6 +344,8 @@ function renderCourses(){
 }
 
 // ---------- Önümüzdeki 4 hafta ----------
+// index.html'deki dlType ile aynı: başlığında "quiz" geçen kayıt sınav sayılmaz
+function isExam(d){ return d.type === 'exam' && !/quiz/i.test(d.title||''); }
 function renderCal(){
   const t = today0(), start = monday(t), N = 4;
   const dlBy = {}, rvBy = {};
@@ -356,11 +358,11 @@ function renderCal(){
     let ex = 0, any = 0;
     for(let d=0; d<7; d++){
       const day = addDays(start, 7*w+d), k = ymd(day), diff = dayDiff(t, day);
-      const evs = (dlBy[k]||[]).sort((a,b)=>(a.type==='exam'?0:1)-(b.type==='exam'?0:1));
-      ex += evs.filter(e=>e.type==='exam').length; any += evs.length;
+      const evs = (dlBy[k]||[]).sort((a,b)=>(isExam(a)?0:1)-(isExam(b)?0:1));
+      ex += evs.filter(isExam).length; any += evs.length;
       const rv = rvBy[k] && diff >= 0 ? `<span class="rv" title="${rvBy[k]} tekrar">↻${rvBy[k]}</span>` : '';
       html += `<div class="c ${diff<0?'past':''} ${diff===0?'today':''}" title="${k}${evs.length?' · '+esc(evs.map(e=>e.title).join(', ')):''}"><span class="n">${day.getDate()}${day.getDate()===1||(w===0&&d===0)?' '+MON[day.getMonth()]:''}</span>${rv}
-        ${evs.slice(0,2).map(e=>`<span class="ev ${esc(e.type)}"><span class="lg">${esc(e.title)}</span><span class="sh">${esc(String(e.title).replace(/^[A-Za-zÇĞİÖŞÜçğıöşü]+\s*/,'')||e.title)}</span></span>`).join('')}${evs.length>2?`<span class="ev other">+${evs.length-2}</span>`:''}</div>`;
+        ${evs.slice(0,2).map(e=>`<span class="ev ${isExam(e) ? 'exam' : e.type==='exam' || e.type==='quiz' ? 'other' : esc(e.type)}"><span class="lg">${esc(e.title)}</span><span class="sh">${esc(String(e.title).replace(/^[A-Za-zÇĞİÖŞÜçğıöşü]+\s*/,'')||e.title)}</span></span>`).join('')}${evs.length>2?`<span class="ev other">+${evs.length-2}</span>`:''}</div>`;
     }
     html += `<div class="wk"><b class="${ex>=2?'down':ex?'warn':''}">${ex}</b>${w===0?'bu hf':''}</div>`;
     if(ex >= 2) crunch.push({w, ex, from: addDays(start, 7*w)});
@@ -479,7 +481,7 @@ function renderInsights(ctx){
   if(ctx.courses && ctx.courses.rows){
     const low = ctx.courses.rows.filter(r=>r.low).sort((a,b)=>(b.crS-b.tmS)-(a.crS-a.tmS))[0];
     if(low){
-      const ex = D.deadlines.filter(d=>!d.done && d.type==='exam' && courseMatcher(low.c.code)(String(d.title).split(/\s+/).slice(0,2).join(''))).map(d=>({d, n: dayDiff(t, parse(d.date))})).filter(x=>x.n>=0).sort((a,b)=>a.n-b.n)[0];
+      const ex = D.deadlines.filter(d=>!d.done && isExam(d) && courseMatcher(low.c.code)(String(d.title).split(/\s+/).slice(0,2).join(''))).map(d=>({d, n: dayDiff(t, parse(d.date))})).filter(x=>x.n>=0).sort((a,b)=>a.n-b.n)[0];
       out.push(['⚖️', `<b>${esc(low.c.code)}</b> GPA'nın %${Math.round(100*low.crS)}'i ama zamanının sadece <b class="down">%${Math.round(100*low.tmS)}</b>'i ona gidiyor${ex?` — üstelik <b>${esc(ex.d.title)}</b> ${ex.n} gün sonra`:''}. Bu haftanın 3 önceliğinden biri bu ders olsun.`]);
     }
   }

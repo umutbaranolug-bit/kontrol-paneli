@@ -131,6 +131,8 @@ Bu akışa dokunan her değişiklikte "hiçbir şey sessizce ezilmez" garantisin
 
 **Günün tekrarları (`reviewsToday` / `dueReviews`, 22 Ara):** yalnızca planın o güne verdiği ders (`planDay`), en fazla `RV_CAP` = 3 kalem. Gecikme gösterilmez, yapılmayan kalem birikmez: liste `planMap`'teki `back` sayısıyla döner, her çalışma gününde sıradaki üçlü gelir. Bugün değerlendirilen kalem (`ratedOn`) yerini tutar, yerine yenisi gelmez. `RV_WAKE` gün içinde sınav yoksa yalnızca vadesi son `RV_FRESH` (7) günde gelenler çıkar. Geri kalan aktif kalemler Notlar'da ders ders "Havuz"da. Kayıt silinmez, yeni alan yok.
 
+**Quiz sınav değil (`dlType` / `isExam`, 22 Ara):** `d.type`'a doğrudan bakma. Türü `quiz` olan ya da başlığında "quiz" geçen `exam`/`other` kaydı quiz sayılır; sınav kartına, listesine, sayısına ve `planMap`'e girmez, deadline listesinde QUIZ etiketiyle görünür. Eski kayıtlar dönüştürülmez. Quizden önceki gün (ertesi gün sınav yoksa) tekrar listesi o dersten gelir (`quizTomorrow`), günün bloğu değişmez.
+
 **Sınav haftası (`weekCluster` / `weekPlan` / `planMap`):** `WEEK_WINDOW` (21) gün içinde 2+ sınav varsa Bugün kartı günleri sınavlar arasında paylaştırır. `planMap` son sınavdan bugüne doğru **geriye** dağıtır (22 Ara): sınavdan önceki gün o sınavın; kalan her gün `planShare / (aldığı gün + 1)` en büyük olan derse. `planShare` = not ağırlığı × ders önceliği × (0,5 + 0,5 × hazır olmayan konu oranı). Sonuç bugünün tarihine bağlı değildir; bunu koru, eski ileri hesap her sabah baştan başladığı için aynı dersi veriyordu. Elle ayar iki yeni opsiyonel alanda durur (eksikse varsayılan): `courses[i].pri` (0,6 / 1 / 1,6 — Ayarlar → Çalışma) ve `settings.planOv = {tarih: deadlineId}` (plan şeridinde güne dokunarak; geçmiş tarihler yazarken budanır).
 
 Aşağıdaki tablo v2 öncesi sekme düzenidir; veri şekilleri hâlâ geçerli.
@@ -162,11 +164,11 @@ Klavye: `1`–`8` sekme, `S` başlat/mola/devam, `D` dürtü kaydı (çalışır
 
 | `action` | Alanlar | Davranış |
 |---|---|---|
-| `add_deadline` | `title`*, `date`* (`YYYY-MM-DD`), `type` (`exam`\|`hw`\|`lab`\|`other`; geçersizse `other`) | Deadline ekler. |
+| `add_deadline` | `title`*, `date`* (`YYYY-MM-DD`), `type` (`exam`\|`quiz`\|`hw`\|`lab`\|`other`; geçersizse `other`) | Deadline ekler. |
 | `add_triage` | `deadline_title`*, `topic`* | Başlığı **tam eşleşen** (büyük/küçük harf duyarsız), tamamlanmamış deadline'a kırmızı konu ekler. Deadline yoksa hata. |
 | `add_mistake` | `note`*, `course`, `why`, `date` (`YYYY-MM-DD`, 22 Ara) | Hata defterine ekler (`why` → `se`); tarih `date`, yoksa bugün. Geçersiz `date` hata verir. |
 | `add_review` | `topic`*, `course`, `date` (`YYYY-MM-DD`, 10 Ara) | Seviye 0 tekrar kartı; vade `date`, yoksa yarın. Geçersiz `date` hata verir. |
-| `add_course` | `code`*, `name`, `credit`, `retake`, `target`, `expect`, `note`, `comps: [{n, w, date}]` | `upsertCourse`: kod eşleşirse günceller, yoksa ekler. Tarihli her bileşen için `"KOD BİLEŞEN"` başlıklı deadline da açar (adında "lab" geçiyorsa `lab`, değilse `exam`; aynı başlık zaten varsa atlar). |
+| `add_course` | `code`*, `name`, `credit`, `retake`, `target`, `expect`, `note`, `comps: [{n, w, date}]` | `upsertCourse`: kod eşleşirse günceller, yoksa ekler. Tarihli her bileşen için `"KOD BİLEŞEN"` başlıklı deadline da açar (adında "lab" geçiyorsa `lab`, "quiz" geçiyorsa `quiz`, değilse `exam`; aynı başlık zaten varsa atlar). |
 | `set_grade` | `course`*, `comp`*, `score`* (0–100'e kırpılır) | Var olan dersin var olan bileşenine not yazar. |
 | `set_expect` | `course`*, `letter`* (`AA`…`FF`) | Beklenen harfi ayarlar. |
 | `archive_review` | `ids`* | Tekrar kartlarına `archived:true` koyar (Notlar → Arşiv'den geri alınır). |
