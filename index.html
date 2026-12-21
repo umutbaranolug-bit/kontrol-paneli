@@ -1492,6 +1492,7 @@ function delReview(id){ reviews = reviews.filter(x=>x.id!==id); sset('reviews', 
 // 75 kalemin hepsi aynı anda gecikmiş görününce liste hiç açılmıyordu. Veri değişmez:
 // durum her seferinde deadlines'tan hesaplanır, kalemde yalnızca kullanıcı arşivlerse archived:true olur.
 let rvView = 'aktif';
+const rvOpen = new Set();   // havuzda açık bırakılan dersler (yalnızca bu oturum)
 function setRvView(v){ rvView = v; renderReviews(); }
 function archiveReview(id){ const r = reviews.find(x=>x.id===id); if(!r) return; r.archived = true; sset('reviews', reviews); renderReviews(); renderToday(); }
 function restoreReview(id){ const r = reviews.find(x=>x.id===id); if(!r) return; delete r.archived; sset('reviews', reviews); renderReviews(); renderToday(); }
@@ -1500,8 +1501,9 @@ function renderReviews(){
   const st = new Map(reviews.map(r=>[r.id, rvState(r)]));
   const of = s => reviews.filter(r=>st.get(r.id).s===s);
   const act = of('aktif'), slp = of('uyku'), arc = of('arsiv');
-  const due = dueReviews(t);
-  const up = act.filter(r=>r.due>t).sort((a,b)=>a.due.localeCompare(b.due));
+  const due = dueReviews();
+  // Bugün listesine girmeyen aktif kalemler: gecikmiş sayılmaz, istersen buradan çalışılır
+  const up = act.filter(r=>!due.includes(r)).sort((a,b)=>String(a.course||'').localeCompare(String(b.course||''), 'tr') || a.id-b.id);
   const hc = document.getElementById('rvCountH'); if(hc) hc.textContent = '· ' + reviews.length;
   const tabs = document.getElementById('rvTabs');
   if(tabs) tabs.innerHTML = [['aktif','Aktif',act.length],['uyku','Uyuyor',slp.length],['arsiv','Arşiv',arc.length]].map(([k,l,n]) =>
@@ -1516,7 +1518,7 @@ function renderReviews(){
       <span class="v2-wkc"><b>${esc(x.course)}</b> · ${x.items.length} kalem<small>${esc(x.exam.title)} · ${fmtShort(x.exam.date)}</small></span></summary>
       ${x.items.map(r=>`<div class="v2-wki"><span>${esc(r.topic)}</span><button class="del" onclick="archiveReview(${r.id})" title="Arşivle" aria-label="${esc(r.topic)} — arşivle">⤓</button></div>`).join('')}</details>`).join('')
       : '<div class="muted">Uyuyan kalem yok.</div>';
-    upEl.innerHTML = `<div class="muted v2-note">Bir kalem, dersinin sıradaki sınavına ${RV_WAKE} gün kalınca açılır. Bugün ekranında günde en fazla ${RV_CAP} tekrar görünür.</div>`;
+    upEl.innerHTML = `<div class="muted v2-note">Bir kalem, dersinin sıradaki sınavına ${RV_WAKE} gün kalınca açılır. Bugün ekranında yalnızca o günün dersinden, en fazla ${RV_CAP} tekrar görünür.</div>`;
   } else if(rvView === 'arsiv'){
     dueEl.innerHTML = arc.length ? arc.map(r=>`<div class="item"><span class="tag">${esc(r.course||'—')}</span><span style="flex:1;">${esc(r.topic)}</span>
       <button class="btn ghost" style="padding:5px 10px;font-size:12px;" onclick="restoreReview(${r.id})">Geri al</button>
@@ -1524,7 +1526,7 @@ function renderReviews(){
       : '<div class="muted">Arşiv boş.</div>';
     upEl.innerHTML = '';
   } else {
-    dueEl.innerHTML = due.length ? due.map(r=>{
+    const row = r=>{
       const j = jolPend[r.id];
       // [ÖZELLİK 8] Önce tahmin (cevaba/deftere bakmadan), sonra gerçek performans → kalibrasyon
       const step = (typeof j === 'number')
@@ -1541,12 +1543,13 @@ function renderReviews(){
       return `<div class="item v2-rvi"><span class="tag">${esc(r.course||'—')}</span>
       <span style="flex:1; min-width:180px;">${esc(r.topic)}<div class="muted">${r.count+1}. tekrar · ${hint}</div></span>
       <span class="v2-rvbtns">${step}
-      <button class="del" onclick="archiveReview(${r.id})" title="Arşivle" aria-label="${esc(r.topic)} — arşivle">⤓</button></span></div>`; }).join('')
+      <button class="del" onclick="archiveReview(${r.id})" title="Arşivle" aria-label="${esc(r.topic)} — arşivle">⤓</button></span></div>`; };
+    dueEl.innerHTML = due.length ? due.map(row).join('')
       : '<div class="muted">Bugün tekrar yok. Yeni öğrendiğin önemli konuyu yukarıdan ekle.</div>';
-    upEl.innerHTML = up.length ? '<h3 class="v2-h3" style="margin-top:16px;">Sırada</h3>' + up.map(r=>`
-      <div class="item"><span class="tag">${esc(r.course||'—')}</span><span style="flex:1;">${esc(r.topic)}</span>
-      <span class="countdown ok">${fmtShort(r.due)}</span>
-      <button class="del" onclick="archiveReview(${r.id})" title="Arşivle" aria-label="${esc(r.topic)} — arşivle">⤓</button></div>`).join('') : '';
+    const g = {}; up.forEach(r=>{ (g[r.course||'—'] = g[r.course||'—'] || []).push(r); });
+    upEl.innerHTML = up.length ? '<h3 class="v2-h3" style="margin-top:16px;">Havuz</h3><div class="muted v2-note">Borç değil. Sınavına göre sırası gelince Bugün\'e düşer; istersen buradan da çalışabilirsin.</div>'
+      + Object.entries(g).map(([c,items])=>`<details class="v2-wk" data-c="${esc(c)}"${rvOpen.has(c)?' open':''} ontoggle="this.open ? rvOpen.add(this.dataset.c) : rvOpen.delete(this.dataset.c)"><summary><span class="v2-wkc"><b>${esc(c)}</b> · ${items.length} kalem</span></summary>
+      ${items.map(r=>r.due<=t ? row(r) : `<div class="v2-wki"><span>${esc(r.topic)}</span><span class="countdown ok">${fmtShort(r.due)}</span><button class="del" onclick="archiveReview(${r.id})" title="Arşivle" aria-label="${esc(r.topic)} — arşivle">⤓</button></div>`).join('')}</details>`).join('') : '';
   }
   renderCalib();
 }
@@ -2598,7 +2601,7 @@ function renderBlock(){
   if(!b){ el.innerHTML = ''; return; }
   const e = blockEntry(date, b), all = blockKeys(b), doneN = all.filter(k => e.s.includes(k)).length;
   const st = blockState(date, b), pct = Math.round(100*doneN/all.length);
-  const dueN = dueReviews(date).length;
+  const dueN = dueReviews().length;
   const hm = pad(now.getHours())+':'+pad(now.getMinutes());
   const phase = hm < b.start ? 'saat '+b.start+'\'te başlıyor' : (hm <= b.end ? 'şu an blok saati' : 'blok saati geçti');
   const chk = (key, txt) => {
@@ -3888,8 +3891,9 @@ if('serviceWorker' in navigator && location.protocol === 'https:'){
 // ---------- v2: sınav odaklı görünüm ----------
 // Sınav dönemi başlayınca panelin tek sorusu kaldı: "sıradaki sınava bugün ne çalışıyorum?"
 // Bu bölüm var olan veriyi (deadlines, triage, mistakes, courses, reviews) okur; yeni anahtar eklemez.
-const RV_CAP = 5;    // Bugün'de en fazla bu kadar tekrar — 75'lik liste hiç açılmıyordu
-const RV_WAKE = 14;  // tekrar kalemi dersinin sınavına bu kadar gün kala uyanır
+const RV_CAP = 3;    // günde en fazla bu kadar tekrar (22 Ara: 5'ten indi)
+const RV_FRESH = 7;  // yakında sınav yokken: vadesi bundan eski kalem listeye çıkmaz, birikmez
+const RV_WAKE = 21;  // tekrar kalemi dersinin sınavına bu kadar gün kala uyanır (plan penceresiyle aynı: WEEK_WINDOW)
 const DSHORT = ['Paz','Pzt','Sal','Çar','Per','Cum','Cmt'];
 function fmtShort(ds){ return new Date(ds+'T00:00').toLocaleDateString('tr-TR',{day:'numeric', month:'short'}); }
 function ymdOff(ds, n){ const d = new Date(ds+'T00:00'); d.setDate(d.getDate()+n); return ymd(d); }
@@ -3904,13 +3908,27 @@ function rvState(r){
   if(daysLeft(ex.date) > RV_WAKE) return {s:'uyku', exam:ex, wake:ymdOff(ex.date, -RV_WAKE)};
   return {s:'aktif', exam:ex};
 }
-// Sırası: sınavı en yakın ders önce, sonra en eski vade
-function dueReviews(date){
-  const t = date || isoToday();
-  return reviews.map(r=>({r, st:rvState(r)})).filter(x=>x.st.s==='aktif' && x.r.due<=t)
-    .sort((a,b)=>(a.st.exam?a.st.exam.date:'9999').localeCompare(b.st.exam?b.st.exam.date:'9999') || a.r.due.localeCompare(b.r.due))
-    .map(x=>x.r);
+// Bugün değerlendirildi mi? rateReview vadeyi bugün + LADDER[level] yapar; ayrı alan tutmaya gerek yok.
+function ratedOn(r, t){ return r.count > 0 && r.due === ymdOff(t, LADDER[r.level]); }
+// Günün tekrarları (22 Ara): yalnızca planın o güne verdiği ders, en fazla RV_CAP kalem. Eskiden uyanan bütün
+// dersler listeye doluyordu (86 gecikmiş kalem; MATH sınavından önceki gün ES tekrarı). Yapılmayan kalem ertesi
+// güne borç kalmaz: liste dersin sınava kalan çalışma gününe göre döner, her gün sıradaki üçlü gelir.
+// Bugün değerlendirilen kalem yerini tutar; biri bitince yerine yenisi gelmez.
+function reviewsToday(){
+  const t = isoToday(), p = planDay(t);
+  if(p){
+    const k = examCode(p.e);
+    const all = k ? reviews.filter(r=>!r.archived && normCode(r.course)===k).sort((a,b)=>a.id-b.id) : [];
+    const from = all.length ? (p.back * RV_CAP) % all.length : 0;
+    return {exam:p.e, items: all.slice(from).concat(all.slice(0, from)).filter(r=>r.due<=t || ratedOn(r, t)).slice(0, RV_CAP)};
+  }
+  if(upcomingExams().some(d=>daysLeft(d.date)===0)) return {exam:null, items:[]};   // sınav günü, ertesi gün sınav yok
+  const old = ymdOff(t, -RV_FRESH);
+  const done = reviews.filter(r=>!r.archived && ratedOn(r, t)).length;
+  const due = reviews.filter(r=>rvState(r).s==='aktif' && r.due<=t && r.due>=old).sort((a,b)=>a.due.localeCompare(b.due) || a.id-b.id);
+  return {exam:null, items: due.slice(0, Math.max(0, RV_CAP - done))};
 }
+function dueReviews(){ const t = isoToday(); return reviewsToday().items.filter(r=>r.due<=t); }
 function triOrder(arr){ const o = {r:0, y:1, g:2}; return arr.map((t,i)=>({t,i})).sort((a,b)=>o[a.t.color]-o[b.t.color] || a.i-b.i).map(x=>x.t); }
 function shortTopic(x, n){ n = n || 24; let v = String(x||'').split(/:|—|\(| - /)[0].trim(); if(v.length > n) v = v.slice(0, n-1).trim()+'…'; return v; }
 function topicRest(x){ const m = String(x||'').match(/(?::|—|\()\s*(.+)$/); return m ? m[1].replace(/\)\s*$/,'').trim() : ''; }
@@ -4013,17 +4031,13 @@ function renderExamView(){
 
 function renderTodayReviews(){
   const el = document.getElementById('todayReviews'); if(!el) return;
-  const due = dueReviews(), show = due.slice(0, RV_CAP);
-  const sl = reviews.map(r=>({r, st:rvState(r)})).filter(x=>x.st.s==='uyku').sort((a,b)=>a.st.wake.localeCompare(b.st.wake));
-  let wake = '';
-  if(sl.length){ const f = sl[0], n = sl.filter(x=>x.st.wake===f.st.wake && x.r.course===f.r.course).length;
-    wake = `${f.r.course||'—'}: ${n} tekrar ${fmtShort(f.st.wake)}'da açılır`; }
-  el.innerHTML = `<h2>Tekrar <span class="muted">· ${due.length > RV_CAP ? RV_CAP+' / '+due.length : due.length}</span></h2>`
-    + (show.length ? show.map(r=>`<div class="v2-rvrow"><div class="v2-rvt"><span class="tag">${esc(r.course||'—')}</span> ${esc(r.topic)}</div>
+  const td = reviewsToday(), t = isoToday(), due = td.items.filter(r=>r.due<=t), done = td.items.length - due.length;
+  const code = td.exam ? codeOf(td.exam.title) : '';
+  const empty = done ? 'Bugünün tekrarı bitti ✓' : (code ? `Bugün ${esc(code)} günü, bu derste bekleyen tekrar yok.` : 'Bugün tekrar yok.');
+  el.innerHTML = `<h2>Tekrar <span class="muted">· ${due.length}${code ? ' · bugünün dersi ' + esc(code) : ''}</span></h2>`
+    + (due.length ? due.map(r=>`<div class="v2-rvrow"><div class="v2-rvt"><span class="tag">${esc(r.course||'—')}</span> ${esc(r.topic)}</div>
         <div class="v2-rvb" role="group" aria-label="${esc(r.topic)}: nasıl geçti?"><button class="btn ghost" onclick="rateReview(${r.id},-1)">Zor</button><button class="btn ghost" onclick="rateReview(${r.id},0)">Orta</button><button class="btn ghost" onclick="rateReview(${r.id},1)">Kolay</button></div></div>`).join('')
-      : '<div class="muted" style="padding:8px 0;">Bugün tekrar yok.</div>')
-    + (due.length > RV_CAP ? `<div class="v2-foot muted">Kalan ${due.length - RV_CAP} tekrar yarına kalır.</div>` : '')
-    + (wake ? `<div class="v2-foot muted">${esc(wake)}</div>` : '');
+      : `<div class="muted" style="padding:8px 0;">${empty}</div>`);
 }
 
 // Dönem şeridi: Günün Akışı'nın aynısı, ölçek gün yerine sınav dönemi
@@ -4059,43 +4073,48 @@ function renderTermGauge(){
 }
 
 // ---------- Sınav haftası ----------
-// 14 gün içinde birden fazla sınav varken tek sınava bakmak yanlış ders çalıştırır: en yakın sınav
+// WEEK_WINDOW gün içinde birden fazla sınav varken tek sınava bakmak yanlış ders çalıştırır: en yakın sınav
 // bitene kadar ötekilere hiç başlanmaz. Burada günler sınavlar arasında paylaştırılır.
 // Kural koda gömülü bir takvim değil — sınav tarihi, not ağırlığı ve konu listesinden her açılışta hesaplanır.
-const WEEK_WINDOW = 14;      // bu kadar gün içindeki sınavlar birlikte planlanır
-const WEEK_DEF_UNITS = 4;    // konu listesi boş sınav için varsayılan "iş miktarı"
+const WEEK_WINDOW = 21;      // bu kadar gün içindeki sınavlar birlikte planlanır (22 Ara: 14'ken son sınavlara gün kalmıyordu)
 const WEEK_DEF_W = 15;       // ağırlığı bilinmeyen sınav için varsayılan yüzde
 function examWeight(e){ const c = courseFor(e), p = c && (c.comps||[]).find(x=>x.date===e.date); return p && +p.w ? +p.w : WEEK_DEF_W; }
 function weekCluster(){ return upcomingExams().filter(d=>daysLeft(d.date) <= WEEK_WINDOW); }
+// Bir sınavın plandaki payı: not ağırlığı × ders önceliği × hazır olmayan konu oranı (hepsi hazırsa yarıya iner).
+function planShare(e){
+  const arr = triage[e.id] || [], crs = courseFor(e), pri = crs && +crs.pri > 0 ? +crs.pri : 1;
+  const open = arr.length ? arr.reduce((s,t)=>s + (t.color==='g' ? 0 : t.color==='y' ? 0.5 : 1), 0) / arr.length : 1;
+  return examWeight(e) * pri * (0.5 + 0.5*open);
+}
+// Günler son sınavdan bugüne doğru, geriye dağıtılır (22 Ara). Eski hesap her sabah bugünden başlıyor ve dün ne
+// verdiğini bilmiyordu: 7 günlük şeritte MATH "yarın" görünüyor, ertesi gün yine ES çıkıyordu. Gerçek takvimde
+// 23 Ara–5 Oca'nın 13 günü ES'e, biri PETE'ye düşüyor, MATH'a yalnızca 6 Oca kalıyordu.
+// Kural: sınavdan önceki gün o sınavın. Kalan her gün, payına göre en az gün almış derse gider. Sonraki sınavın
+// arada az günü varsa eksiği öncekinden önceki günlerden tamamlanır. Sonuç "bugün"e bağlı değil: bugün "yarın
+// MATH" diyen plan yarın da MATH der (konu durumu, öncelik ya da elle seçim değişmedikçe).
+// Dönüş: {tarih: {e, back}} — back = o günden sonra bu sınava ayrılmış gün sayısı (0 = son çalışma günü).
+function planMap(){
+  const ex = upcomingExams().filter(e=>daysLeft(e.date) <= 120).map(e=>({e, share:planShare(e), dl:daysLeft(e.date), n:0}));
+  const out = {}, ov = settings.planOv || {}, t = isoToday();
+  for(let i = Math.max(0, ...ex.map(x=>x.dl)) - 1; i >= 0; i--){
+    const live = ex.filter(x=>x.dl > i && x.dl - i <= WEEK_WINDOW); if(!live.length) continue;
+    const ds = ymdOff(t, i), eve = live.filter(x=>x.dl - i === 1);
+    const best = live.find(x=>x.e.id === ov[ds])         // Umut o günü elle seçtiyse hesap yapılmaz
+      || (eve.length ? eve : live).reduce((a,b)=> b.share/(b.n+1) > a.share/(a.n+1) ? b : a);
+    out[ds] = {e:best.e, back:best.n}; best.n++;
+  }
+  return out;
+}
+function planDay(ds){ return planMap()[ds] || null; }
 function weekPlan(exams, nDays){
-  // Her sınav için kalan iş: Yok = 1, Yarım = 0,5 konu; liste boşsa varsayılan.
-  const st = exams.map(e=>{
-    const arr = triage[e.id] || [], q = triOrder(arr).filter(t=>t.color!=='g');
-    const units = arr.length ? q.reduce((s,t)=>s + (t.color==='y' ? 0.5 : 1), 0) : WEEK_DEF_UNITS;
-    const crs = courseFor(e), pri = crs && +crs.pri > 0 ? +crs.pri : 1;
-    return {e, w:examWeight(e), pri, dl:daysLeft(e.date), units:Math.max(units, 0.5), q, qi:0, code:codeOf(e.title) || e.title};
-  });
-  const days = []; let prev = null, streak = 0;
+  const st = exams.map(e=>({e, w:examWeight(e), dl:daysLeft(e.date), q:triOrder(triage[e.id] || []).filter(t=>t.color!=='g'), qi:0, code:codeOf(e.title) || e.title}));
+  const map = planMap(), days = [];
   for(let i=0; i<nDays; i++){
-    const live = st.filter(x=>x.dl - i >= 1);          // o gün sınavı henüz olmamış olanlar
-    if(!live.length) break;
-    let best = null, bestS = -1;
-    const ds = ymdOff(isoToday(), i), ovId = (settings.planOv || {})[ds], ov = ovId ? live.find(x=>x.e.id===ovId) : null;
-    if(ov) best = ov;                                   // Umut o günü elle seçtiyse hesap yapılmaz
-    else live.forEach(x=>{
-      const left = x.dl - i;                           // o günden sınava kalan gün
-      // üs 1 değil 0,7: uzak ama ağır sınavlar da ilk haftada gün alsın, yakın sınav her günü yutmasın
-      let sc = x.w * x.pri * x.units / Math.pow(left, 0.7);
-      if(left === 1) sc *= 4;                          // sınavdan önceki gün o derse ayrılır
-      if(prev === x && streak >= 2) sc *= 0.5;         // aynı ders üst üste ikiden fazla gelmesin
-      if(sc > bestS){ bestS = sc; best = x; }
-    });
-    const last = best.dl - i === 1;
-    const t = last ? null : best.q[best.qi];
-    if(t) best.qi++;
-    best.units = Math.max(0.5, best.units - 1);
-    days.push({i, ds, ov:!!ov, x:best, topic: last ? 'Genel tekrar' : (t ? shortTopic(t.topic, 16) : (best.q.length ? 'Eski sınav' : 'Konu belirle')), full: t ? t.topic : ''});
-    streak = (prev === best) ? streak + 1 : 1; prev = best;
+    const ds = ymdOff(isoToday(), i), p = map[ds]; if(!p) continue;
+    let x = st.find(y=>y.e.id===p.e.id);
+    if(!x){ x = {e:p.e, w:examWeight(p.e), dl:daysLeft(p.e.date), q:triOrder(triage[p.e.id] || []).filter(t=>t.color!=='g'), qi:0, code:codeOf(p.e.title) || p.e.title}; st.push(x); }
+    const last = x.dl - i === 1, t = last ? null : x.q[x.qi++];
+    days.push({i, ds, ov:(settings.planOv || {})[ds] === p.e.id, x, topic: last ? 'Genel tekrar' : (t ? shortTopic(t.topic, 16) : ((triage[p.e.id]||[]).length ? 'Eski sınav' : 'Konu belirle')), full: t ? t.topic : ''});
   }
   return {st, days};
 }
@@ -4154,9 +4173,9 @@ function weekHeroHtml(exams){
     ? `<button type="button" class="btn v2-cta" onclick="quickStart()">${ch.phase==='break' ? 'Moladan dön' : 'Sayaca git'}</button>`
     : `<button type="button" class="btn v2-cta" onclick="heroStart(${ex0.e.id})">Başlat</button>`;
   const span = first.date === last.date ? fmtShort(first.date) : `${fmtShort(first.date)} – ${fmtShort(last.date)}`;
-  return `<section class="v2-hero" aria-label="Sınav haftası">
-    <div class="v2-hh"><div style="min-width:0;"><div class="v2-eb">Sınav haftası</div>
-      <h2 class="v2-ht">${exams.length} sınav, ${span}</h2><div class="v2-hm">Günler sınav tarihine, not ağırlığına ve hazır olmayan konu sayısına göre paylaştırıldı</div></div>
+  return `<section class="v2-hero" aria-label="Sınav dönemi">
+    <div class="v2-hh"><div style="min-width:0;"><div class="v2-eb">Sınav dönemi</div>
+      <h2 class="v2-ht">${exams.length} sınav, ${span}</h2><div class="v2-hm">Sınavdan önceki gün o sınavın; kalan günler not ağırlığına ve hazır olmayan konulara göre bölündü</div></div>
       <div class="v2-cd"><b>${daysLeft(first.date)===0 ? 'Bugün' : daysLeft(first.date)}</b>${daysLeft(first.date)===0 ? '' : '<span>gün · ilk sınav</span>'}</div></div>
     <div class="v2-wrs">${rows}</div>
     <div class="v2-hmeta"><span>${nDays >= 7 ? 'Önümüzdeki 7 gün' : 'Son sınava kadar'}</span><span>güne dokun: dersi değiştir</span></div>

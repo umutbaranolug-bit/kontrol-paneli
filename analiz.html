@@ -348,7 +348,8 @@ function renderCal(){
   const t = today0(), start = monday(t), N = 4;
   const dlBy = {}, rvBy = {};
   D.deadlines.filter(d => !d.done && d.date).forEach(d => (dlBy[d.date] = dlBy[d.date] || []).push(d));
-  D.reviews.forEach(r => { if(!r.due) return; const k = r.due < ymd(t) ? ymd(t) : r.due; rvBy[k] = (rvBy[k]||0) + 1; });
+  // Panel günde en fazla 3 tekrar gösterir, yapılmayan birikmez (22 Ara): takvim de gecikenleri bugüne yığmaz
+  D.reviews.forEach(r => { if(!r.due || r.archived || r.due < ymd(t)) return; rvBy[r.due] = Math.min(3, (rvBy[r.due]||0) + 1); });
   let html = DSHORT.map(d=>`<div class="hd">${d}</div>`).join('') + '<div class="hd">sınav</div>';
   const crunch = [];
   for(let w=0; w<N; w++){
@@ -508,8 +509,6 @@ function renderInsights(ctx){
   }
   const m4 = modeRange(addDays(t,-27), 28);
   if(m4.pct !== null && m4.pct < 45 && m4.a + m4.p >= 300) out.push(['✍', `Son 4 haftada aktif oran <b class="down">%${m4.pct}</b>. Senin zorlandığın yer problem kurulumu; o ancak soru çözerken çalışılır — okuma bunu taşımıyor.`]);
-  const rv7 = D.reviews.filter(r => r.due && dayDiff(t, parse(r.due)) <= 7).length;
-  if(rv7 >= 10) out.push(['↻', `Önümüzdeki 7 günde <b>${rv7}</b> tekrar düşüyor (gecikenler dahil) — günde ~${Math.ceil(rv7/7)} tane; biriktirme, sabah ilk iş yap.`]);
   if(ctx.calib && ctx.calib.all > 10) out.push(['◎', `Tahminlerin gerçeğin ortalama <b class="down">+${ctx.calib.all}</b> puan üstünde — "biliyorum" dediğin konuları boş kağıtla doğrula.`]);
   document.getElementById('insights').innerHTML = out.length
     ? out.slice(0,6).map(([ic, tx]) => `<div class="ins"><span class="ic">${ic}</span><span>${tx}</span></div>`).join('')

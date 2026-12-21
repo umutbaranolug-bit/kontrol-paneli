@@ -108,7 +108,7 @@ Bu akışa dokunan her değişiklikte "hiçbir şey sessizce ezilmez" garantisin
 
 | Buton | `section` id | İçerik |
 |---|---|---|
-| Bugün | `today` | Gün + Dönem akış şeritleri, sıradaki sınav kartı (plan şeridi, bugünün bloğu, Başlat), zincir + son 7 gün, tekrar (en fazla `RV_CAP` = 5), yaklaşan deadlineler. Eski kartlar (`quickStart`, `prioBox`, `todayWindow`, uyku…) `.v2-legacy` içinde gizli; render fonksiyonları çalışmaya devam eder. |
+| Bugün | `today` | Gün + Dönem akış şeritleri, sıradaki sınav kartı (plan şeridi, bugünün bloğu, Başlat), zincir + son 7 gün, tekrar (o günün dersinden, en fazla `RV_CAP` = 3), yaklaşan deadlineler. Eski kartlar (`quickStart`, `prioBox`, `todayWindow`, uyku…) `.v2-legacy` içinde gizli; render fonksiyonları çalışmaya devam eder. |
 | Sınavlar | `deadlines` | `#examView`: yaklaşan sınav listesi + seçili sınavın triyajı (tek buton Yok/Yarım/Hazır = `cycleTri`) + o dersin son 3 hatası. Altında tüm deadline'lar; tamamlananlar kapalı `<details>` içinde. |
 | Notlar | `hatadefteri` | Hata defteri (ilk 30, "Tümünü göster") + tekrar (Aktif / Uyuyor / Arşiv). |
 | Ayarlar | `kurulum` | Ders programı ızgarası, dersler + GPA, çalışma, senkron, Claude, veri; yoğun dönem ve akşam penceresi "Diğer" altında. |
@@ -125,9 +125,11 @@ Bu akışa dokunan her değişiklikte "hiçbir şey sessizce ezilmez" garantisin
 
 **Claude'dan yapıştır her yerde:** üst çubukta ve Sayaç'ta düğme → `#pasteDlg`. "Panodan uygula" panoyu okur; uygulama yine `applyClaudeAction()` (Ayarlar'daki kutuya yazıp çağırır).
 
-**Tekrar kapısı (`rvState`):** kart dersinin sıradaki sınavına `RV_WAKE` (14) günden fazla varsa "uyur", kalınca açılır; sınavı bilinmeyen ders her zaman aktif. Durum her seferinde `deadlines`'tan hesaplanır, saklanmaz. Kartta yalnızca kullanıcı arşivlerse `archived:true` olur (mistakes için de aynı alan).
+**Tekrar kapısı (`rvState`):** kart dersinin sıradaki sınavına `RV_WAKE` (21) günden fazla varsa "uyur", kalınca açılır; sınavı bilinmeyen ders her zaman aktif. Durum her seferinde `deadlines`'tan hesaplanır, saklanmaz. Kartta yalnızca kullanıcı arşivlerse `archived:true` olur (mistakes için de aynı alan).
 
-**Sınav haftası (`weekCluster` / `weekPlan`):** 14 gün içinde 2+ sınav varsa Bugün kartı günleri sınavlar arasında paylaştırır. Puan = not ağırlığı × ders önceliği × hazır olmayan konu ÷ kalan gün^0,7; sınavdan önceki gün o derse ayrılır, aynı ders üst üste ikiden fazla gelmez. Elle ayar iki yeni opsiyonel alanda durur (eksikse varsayılan): `courses[i].pri` (0,6 / 1 / 1,6 — Ayarlar → Çalışma) ve `settings.planOv = {tarih: deadlineId}` (plan şeridinde güne dokunarak; geçmiş tarihler yazarken budanır).
+**Günün tekrarları (`reviewsToday` / `dueReviews`, 22 Ara):** yalnızca planın o güne verdiği ders (`planDay`), en fazla `RV_CAP` = 3 kalem. Gecikme gösterilmez, yapılmayan kalem birikmez: liste `planMap`'teki `back` sayısıyla döner, her çalışma gününde sıradaki üçlü gelir. Bugün değerlendirilen kalem (`ratedOn`) yerini tutar, yerine yenisi gelmez. `RV_WAKE` gün içinde sınav yoksa yalnızca vadesi son `RV_FRESH` (7) günde gelenler çıkar. Geri kalan aktif kalemler Notlar'da ders ders "Havuz"da. Kayıt silinmez, yeni alan yok.
+
+**Sınav haftası (`weekCluster` / `weekPlan` / `planMap`):** `WEEK_WINDOW` (21) gün içinde 2+ sınav varsa Bugün kartı günleri sınavlar arasında paylaştırır. `planMap` son sınavdan bugüne doğru **geriye** dağıtır (22 Ara): sınavdan önceki gün o sınavın; kalan her gün `planShare / (aldığı gün + 1)` en büyük olan derse. `planShare` = not ağırlığı × ders önceliği × (0,5 + 0,5 × hazır olmayan konu oranı). Sonuç bugünün tarihine bağlı değildir; bunu koru, eski ileri hesap her sabah baştan başladığı için aynı dersi veriyordu. Elle ayar iki yeni opsiyonel alanda durur (eksikse varsayılan): `courses[i].pri` (0,6 / 1 / 1,6 — Ayarlar → Çalışma) ve `settings.planOv = {tarih: deadlineId}` (plan şeridinde güne dokunarak; geçmiş tarihler yazarken budanır).
 
 Aşağıdaki tablo v2 öncesi sekme düzenidir; veri şekilleri hâlâ geçerli.
 
@@ -189,7 +191,7 @@ Klavye: `1`–`8` sekme, `S` başlat/mola/devam, `D` dürtü kaydı (çalışır
 
 ## Testler
 
-**Otomatik (10 Ara 2026):** `tests/` — jsdom + sahte Apps Script ile gelen kutusu, iki cihaz, yapıştırma regresyonu (`inbox.test.js`) ve ders sorusu (`course-ask.test.js`) ve `Code.gs` gelen kutusu fonksiyonları sahte DriveApp ile (`apps-script.test.js`). Çalıştırma: `cd tests && npm install && npm test` (Node gerekir). `KP_BASELINE=1 KP_HTML=eski.html node inbox.test.js` eski bir sürümde yalnızca sync senaryosunu koşar. Bunlar dışındaki her şey hâlâ elle:
+**Otomatik (10 Ara 2026):** `tests/` — jsdom + sahte Apps Script ile gelen kutusu, iki cihaz, yapıştırma regresyonu (`inbox.test.js`), sınav planı ve günün tekrarları (`plan-review.test.js`), ders sorusu (`course-ask.test.js`) ve `Code.gs` gelen kutusu fonksiyonları sahte DriveApp ile (`apps-script.test.js`). Çalıştırma: `cd tests && npm install && npm test` (Node gerekir). `KP_BASELINE=1 KP_HTML=eski.html node inbox.test.js` eski bir sürümde yalnızca sync senaryosunu koşar. Bunlar dışındaki her şey hâlâ elle:
 
 1. `index.html`'i tarayıcıda aç. Bu makinede Node ve Python kurulu değil, yani yerel sunucu yok; dosyayı doğrudan (`file://`) açmak arayüz ve localStorage akışları için yeterli. SW kaydı `https:` şartına bağlı olduğundan yerelde devreye girmez — SW ve bildirim davranışı ancak Pages'te doğrulanır.
 2. DevTools konsolu hatasız açılmalı; 8 sekmenin hepsi render olmalı.
