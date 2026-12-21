@@ -186,6 +186,13 @@ dialog#phoneDlg::backdrop{background:oklch(0% 0 0 / .55); backdrop-filter:blur(2
 .ph-opt:hover, .ph-opt:focus-visible{border-color:var(--teal); outline:none;}
 .ph-opt b{display:block;} .ph-opt span.muted{font-size:12px;}
 .ph-opt.best{border-color:var(--teal);}
+dialog#crsDlg{margin:auto; background:var(--surface); color:var(--text); border:1px solid var(--border-input); border-radius:16px; padding:20px; max-width:420px; width:calc(100% - 32px); box-shadow:var(--shadow-md);}
+dialog#crsDlg::backdrop{background:oklch(0% 0 0 / .55); backdrop-filter:blur(2px);}
+.crs-grid{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; margin-top:12px;}
+.crs-opt{min-height:56px; text-align:left; background:var(--surface2); border:1px solid var(--border); color:var(--text); border-radius:11px; padding:8px 12px; cursor:pointer; font:inherit; font-size:15px; font-weight:600;}
+.crs-opt span{display:block; font-size:12px; font-weight:400; color:var(--muted);}
+.crs-opt:hover, .crs-opt:focus-visible{border-color:var(--teal); outline:none;}
+.crs-opt:focus-visible{box-shadow:0 0 0 1px var(--teal);}
 /* Analiz paneli bağlantısı */
 .analiz-link{display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--text);}
 .analiz-link:hover{border-color:var(--teal);}
@@ -869,6 +876,7 @@ button.v2-day:focus-visible{outline:2px solid #FFFFFF; outline-offset:1px;}
     <div class="muted" style="font-size:12.5px; margin-top:6px; line-height:1.45;">Aktif = soru çözme, tekrar, boş kağıda dökme · Pasif = okuma, izleme, not alma. Çalışırken moda basarsan blok orada kapanır.</div>
     <div class="row" style="justify-content:center; margin-top:10px; gap:10px;">
       <input id="chTag" list="chTagList" placeholder="Ders / konu" style="width:132px; font-size:13px;" onchange="chSetTag()" aria-label="Çalışılan ders veya konu">
+      <button type="button" class="btn ghost" style="font-size:13px; padding:8px 14px;" onclick="chAskTag()">Ders seç</button>
       <datalist id="chTagList"></datalist>
       <label class="muted" style="font-size:12px;">Mola limiti <input type="number" id="chBrkLimit" min="1" max="120" style="width:54px; font-size:13px;" onchange="chSetLimit()" aria-label="Mola limiti (dakika)"> dk</label>
       <label class="muted" style="font-size:12px;" title="Çalışma süresine göre mola limitini otomatik ayarla"><input type="checkbox" id="chAuto" onchange="chToggleAuto()" style="width:14px; height:14px; accent-color:var(--teal); vertical-align:-2px;" aria-label="Mola limitini otomatik ayarla"> oto</label>
@@ -1043,7 +1051,14 @@ button.v2-day:focus-visible{outline:2px solid #FFFFFF; outline-offset:1px;}
 </div><!-- /mainCol -->
 </div>
 
+<dialog id="crsDlg" aria-labelledby="crsDlgT">
+  <div id="crsDlgT" style="font-family:'Geist',system-ui,sans-serif; font-weight:700; font-size:17px;">Ne çalışıyorsun?</div>
+  <div class="crs-grid" id="crsGrid"></div>
+  <div style="text-align:right; margin-top:12px;"><button type="button" class="btn ghost" style="padding:6px 12px; font-size:12px;" onclick="document.getElementById('crsDlg').close()">Vazgeç</button></div>
+</dialog>
+
 <dialog id="phoneDlg" aria-labelledby="phoneDlgT">
+  <div id="phoneCrs" class="muted" style="font-size:13px; margin-bottom:10px;"></div>
   <div id="phoneDlgT" style="font-family:'Geist',system-ui,sans-serif; font-weight:700; font-size:17px;">📱 Telefon nerede?</div>
   <div class="muted" style="font-size:12.5px; margin-top:4px;">Bloğa başlamadan önce tek dokunuş. Cevapların kaydediliyor — Analiz paneli hangisinde gerçekten daha çok çalıştığını gösterecek.</div>
   <button class="ph-opt best" onclick="phonePick('uzak')"><span style="font-size:20px;">🚪</span><span><b>Başka odada</b><span class="muted">en güçlü seçenek — dürtü gelince ulaşamazsın</span></span></button>
@@ -1787,7 +1802,9 @@ let phoneOk = false, phonePending = null;
 const PH_LBL = {uzak:'başka odada', sessiz:'yanında, sessiz', yanimda:'yanında'};
 function phoneRec(k, p){ phoneLog[k] = phoneLog[k] || {}; return (phoneLog[k][p] = phoneLog[k][p] || {n:0, min:0, u:0}); }
 function phoneAsk(then){
+  if(fromFloat && pipWin){ floatAsk('Telefon nerede?', [['uzak','Başka odada'],['sessiz','Sessiz'],['yanimda','Yanımda']], p => { phonePending = then; phonePick(p); }); return; }
   phonePending = then;
+  document.getElementById('phoneCrs').innerHTML = ch.tag ? `Ders: <b style="color:var(--text);">${esc(ch.tag)}</b> · <button type="button" class="linkish" onclick="phoneBack()">değiştir</button>` : '';
   const d = document.getElementById('phoneDlg');
   try{ d.showModal(); const b = d.querySelector('.ph-opt'); if(b) b.focus(); }
   catch(e){ phonePick('yanimda'); }       // <dialog> desteklenmiyorsa başlatmayı engelleme
@@ -1797,6 +1814,62 @@ function phonePick(p){
   if(!PH_LBL[p]) return;
   ch.ph = p; phoneRec(ymd(), p).n++; sset('phoneLog', phoneLog); chSave();
   const f = phonePending; phonePending = null; if(f) f();
+}
+
+// ---------- Ne çalışıyorsun? ----------
+// Umut (22 Ara): ders etiketini girmeyi unutuyor, dersleri zaten belli. Blok başlarken tek dokunuşla sorulur.
+// Liste derslerden gelir (yoksa program + sınavlar), sınavı en yakın ders önce; son çalışılan ya da önerilen başa geçer.
+const CRS_OTHER = 'Diğer';
+function courseChoices(first){
+  let L = (courses||[]).map(c => codeOf(c.code) || String(c.code||'').trim());
+  if(!L.some(Boolean)) L = [...schedule.map(x=>codeOf(x.title)), ...upcomingExams().map(d=>codeOf(d.title))];
+  const seen = new Set(), out = [];
+  L.forEach(t => { const k = normCode(t); if(t && !seen.has(k)){ seen.add(k); const ex = nextExamFor(t); out.push({t, d: ex ? daysLeft(ex.date) : null}); } });
+  if(!out.length) return [];                       // ders bilinmiyorsa sormak başlatmayı yavaşlatmaktan başka işe yaramaz
+  out.sort((a,b) => (a.d==null ? 999 : a.d) - (b.d==null ? 999 : b.d));
+  const f = String(first||'').trim(), i = out.findIndex(x => normCode(x.t) === normCode(f));
+  if(i > 0) out.unshift(out.splice(i,1)[0]);
+  else if(f && i < 0 && f !== CRS_OTHER) out.unshift({t:f, d:null});     // elle yazılmış konu da seçilebilir kalsın
+  out.push({t:CRS_OTHER, d:null});
+  return out;
+}
+const crsSub = x => x.t === CRS_OTHER ? 'ders dışı' : x.d == null ? '' : x.d === 0 ? 'sınav bugün' : 'sınava ' + x.d + ' gün';
+let crsPending = null, crsList = [];
+let fromFloat = false;      // soru yüzen pencereden başlatıldıysa orada sorulur; ana pencere başka uygulamanın arkasında olabilir
+function courseAsk(then){
+  crsList = courseChoices(ch.tag || suggestNow.tag);
+  if(!crsList.length){ then(ch.tag || ''); return; }
+  if(fromFloat && pipWin){ floatAsk('Ne çalışıyorsun?', crsList.map(x => [x.t, x.t]), then); return; }
+  crsPending = then;
+  document.getElementById('crsGrid').innerHTML = crsList.map((x,i) =>
+    `<button type="button" class="crs-opt" onclick="coursePick(${i})">${esc(x.t)}<span>${crsSub(x)}</span></button>`).join('');
+  const d = document.getElementById('crsDlg');
+  try{ d.showModal(); const b = d.querySelector('.crs-opt'); if(b) b.focus(); }
+  catch(e){ crsPending = null; then(ch.tag || ''); }
+}
+function coursePick(i){
+  const d = document.getElementById('crsDlg'); if(d && d.open) d.close();
+  const f = crsPending, x = crsList[i]; crsPending = null;
+  if(f && x) f(x.t);
+}
+// Başlangıç soruları: ders, sonra telefon. tagOk: dersi belli bir düğmeden gelindi (sınav kartı, plan bloğu), ders sorulmaz.
+let tagOk = false;
+function startAsk(then){
+  const known = tagOk && !!ch.tag; tagOk = false;
+  if(known){ phoneAsk(then); return; }
+  courseAsk(t => { if(ch.phase !== 'idle') return; ch.tag = t; chSave(); chRender(); phoneAsk(then); });
+}
+function phoneBack(){ document.getElementById('phoneDlg').close(); const f = phonePending; phonePending = null; if(f) startAsk(f); }
+function chAskTag(){ courseAsk(chSwitchTag); }
+// Çalışırken ders değişirse o ana kadarki süre eski derse yazılır. Etiket boşsa süren bloğun tamamı seçilen derse gider.
+function chSwitchTag(t){
+  if(t === ch.tag) return;
+  const e = chElapsed();
+  if(ch.phase === 'study' && ch.tag && e >= 60){
+    ch.s += e; chLog('study', e, ch.tag); creditFocus(e, ch.tag);
+    ch.run = (ch.run||0) + e; ch.su = 0; ch.ack = 0; ch.start = Date.now();
+  }
+  ch.tag = t; chSave(); chRender(); chLoop();
 }
 
 // ---------- Zincir: günlük minimum + atlama hakkı ----------
@@ -1854,7 +1927,6 @@ function codeOf(title){
 }
 function quickStart(){
   if(ch.phase === 'idle'){
-    if(!ch.tag && suggestNow.tag){ ch.tag = suggestNow.tag; chSave(); }
     activateTab(document.getElementById('tab-kronometre'));
     chMain();
   } else if(ch.phase === 'break'){ chMain(); activateTab(document.getElementById('tab-kronometre')); }
@@ -1878,7 +1950,7 @@ function renderQuickStart(){
   const tag = ch.tag || suggestNow.tag;
   el.innerHTML = `<div class="qs"><button class="qs-btn" onclick="quickStart()" aria-label="Çalışmaya başla">▶</button>
     <div style="flex:1; min-width:0;"><div class="muted" style="font-size:11px; letter-spacing:.08em;">TEK DOKUNUŞ · 25 DK</div>
-    <b style="font-size:15px;">${esc(what)}</b><div class="muted" style="font-size:12px;">${tag ? 'etiket: '+esc(tag)+' · ' : ''}önce telefonu sorar, sonra sayaç başlar</div></div></div>`;
+    <b style="font-size:15px;">${esc(what)}</b><div class="muted" style="font-size:12px;">${tag ? 'etiket: '+esc(tag)+' · ' : ''}önce dersi ve telefonu sorar, sonra sayaç başlar</div></div></div>`;
 }
 
 let startUiKey = '';
@@ -2091,14 +2163,14 @@ function chManual(kind){
   const label = kind === 'study' ? 'Telefonsuz / dışarıda çalıştığın süre (dakika):' : 'Sayaç dışında geçen mola süresi (dakika):';
   const mm = parseInt(prompt(label), 10);
   if(!mm || mm < 1 || mm > 600) return;
-  if(kind === 'study'){ ch.s += mm*60; chLog('study', mm*60, ch.tag); creditFocus(mm*60, ch.tag, undefined, true); }
+  if(kind === 'study'){ courseAsk(t => { ch.s += mm*60; chLog('study', mm*60, t); creditFocus(mm*60, t, undefined, true); chSave(); chRender(); }); return; }
   else { ch.b += mm*60; chLog('break', mm*60); }
   chSave(); chRender();
 }
 function chMain(){
-  // Boştan çalışmaya geçişte önce telefon taahhüdü; seçim yapılınca aynı fonksiyon kaldığı yerden devam eder
-  if(ch.phase === 'idle' && !phoneOk){ phoneAsk(() => { phoneOk = true; try{ chMain(); } finally { phoneOk = false; } }); return; }
-  const e = chElapsed();
+  // Boştan çalışmaya geçişte önce ders ve telefon taahhüdü; seçim yapılınca aynı fonksiyon kaldığı yerden devam eder
+  if(ch.phase === 'idle' && !phoneOk){ startAsk(() => { if(ch.phase !== 'idle') return; phoneOk = true; try{ chMain(); } finally { phoneOk = false; } }); return; }
+  const e = chElapsed(); let askTag = false;
   if(ch.phase === 'idle'){ ch.phase='study'; ch.su=0; ch.start=Date.now(); ch.ack=0; if(settings.floatAuto !== false && !floatOpen()) openFloat(); }
   else if(ch.phase === 'study'){
     ch.s += e; chLog('study', e, ch.tag); creditFocus(e, ch.tag);
@@ -2115,8 +2187,10 @@ function chMain(){
     chEndTel(e);
     if(ch.kind === 'yemek' || (e > MICRO_BREAK && !wasTel)){ ch.run = 0; ch.nb = (ch.nb || 0) + 1; }   // gerçek mola: yeni blok
     ch.phase='study'; ch.su=0; ch.lam=-1; ch.start=Date.now(); ch.ack=0;
+    if(!ch.tag) askTag = true;
   }
   chSave(); chRender(); chLoop();
+  if(askTag) chAskTag();      // moladan derssiz dönüş: sayaç hemen işler, ders sonradan seçilir
 }
 function chFinish(){
   const e = chElapsed();
@@ -2489,7 +2563,7 @@ function planUnskip(bid){
 }
 function planPrune(){ Object.keys(planLog).forEach(k => { if(daysAgo(k) > 120) delete planLog[k]; }); }
 function planStart(tag){
-  if(ch.phase === 'idle' && tag){ ch.tag = tag; chSave(); }
+  if(ch.phase === 'idle' && tag){ ch.tag = tag; tagOk = true; chSave(); }
   quickStart();
 }
 // Bu haftanın (Pzt'den bugüne) bloklarının durumu
@@ -3886,7 +3960,7 @@ function examHeroHtml(e, o){
 }
 function heroStart(id){
   const e = deadlines.find(d=>d.id===id);
-  if(e && ch.phase === 'idle'){ const c = codeOf(e.title); if(c){ ch.tag = c; chSave(); } }
+  if(e && ch.phase === 'idle'){ const c = codeOf(e.title); if(c){ ch.tag = c; tagOk = true; chSave(); } }
   quickStart();
 }
 function renderExamHero(){
@@ -4145,6 +4219,7 @@ function renderSessCard(){
       <div><b>${ver == null ? '—' : '%' + ver}</b><span>verim</span></div></div>
     <div class="v2-sbtn"><button type="button" class="btn${ch.phase==='study'?' ghost':''}" onclick="chMain()">${btn}</button>${ch.phase !== 'idle' ? '<button type="button" class="btn ghost" onclick="chFinish()">Bitir</button>' : ''}
       <button type="button" class="btn ghost" onclick="toggleFloat()" aria-pressed="${floatOpen()}">${floatOpen() ? 'Yüzen sayacı kapat' : 'Yüzen sayaç'}</button>
+      ${ch.phase !== 'idle' ? `<button type="button" class="btn ghost" onclick="chAskTag()">${ch.tag ? 'Ders: ' + esc(ch.tag) : 'Ders seç'}</button>` : ''}
       <button type="button" class="linkish" onclick="activateTab(document.getElementById('tab-kronometre'))">Sayaç</button></div>
     <div class="v2-sweek"><div class="v2-sh"><span>Son 7 gün</span><span><b>${fmtMin(WS)}</b> çalışma · <b class="p">${anyEst?'en az ':''}${fmtMin(WB)}</b> mola${wv==null?'':' · %'+wv}</span></div>
       <div class="v2-sbars" role="img" aria-label="Son 7 gün: ${fmtMin(WS)} çalışma, ${fmtMin(WB)} mola">${bars}</div>
@@ -4184,7 +4259,10 @@ const FLOAT_CSS = `*{box-sizing:border-box}body{margin:0;font-family:Geist,syste
 .b{display:flex;gap:6px;margin-top:auto}
 button{flex:1 1 auto;min-width:0;white-space:nowrap;padding:0 8px;min-height:36px;border:0;border-radius:8px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;background:#fff;color:#15161A}
 button.g{background:rgba(255,255,255,.16);color:#fff}
-button[hidden],.b[hidden]{display:none}
+.q{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;overflow:auto}
+.q div{grid-column:1/-1;font-size:14px;font-weight:600}
+.q button{padding:0 4px}
+button[hidden],.b[hidden],.q[hidden],.asking .c,.asking .t,.asking .b,.asking .l{display:none}
 button:focus-visible{outline:2px solid #A9B6FF;outline-offset:1px}`;
 async function openFloat(){
   if(floatOpen()) return;
@@ -4194,17 +4272,17 @@ async function openFloat(){
       const d = pipWin.document;
       d.title = 'Sayaç';
       const st = d.createElement('style'); st.textContent = FLOAT_CSS; d.head.appendChild(st);
-      d.body.innerHTML = `<div class="w"><div class="l" id="fl"></div><div class="c" id="fc" role="timer" aria-live="off"></div><div class="t" id="ft"></div>
+      d.body.innerHTML = `<div class="w"><div class="q" id="fq" hidden></div><div class="l" id="fl"></div><div class="c" id="fc" role="timer" aria-live="off"></div><div class="t" id="ft"></div>
         <div class="b" id="fb"><button id="fm"></button><button class="g" id="fd" title="Dürtüyü kaydet (D)">Dürtü</button><button class="g" id="ft2" title="Telefona baktım: dürtü + kısa mola (T)">📵 Baktım</button><button class="g" id="fp" title="Claude'un JSON'unu panele işle (V)" aria-label="Claude'dan yapıştır">📋</button></div>
         <div class="t" id="fps" role="status" aria-live="polite" hidden></div>
         <div class="b" id="fr" hidden><button class="g" data-r="kacis">Kaçış</button><button class="g" data-r="yorgun">Yorgun</button><button class="g" data-r="anlamadim">Anlamadım</button></div></div>`;
-      d.getElementById('fm').onclick = () => chMain();
+      d.getElementById('fm').onclick = () => floatMain();
       // Dürtü: kaydı hemen at, sebebi pencerede sor (8 sn içinde seçilmezse '?' kalır, ana ekrandaki gibi)
       d.getElementById('fd').onclick = () => floatUrge();
       d.getElementById('ft2').onclick = () => chPhone();
       d.getElementById('fp').onclick = () => floatPaste();
       d.querySelectorAll('#fr button').forEach(b => b.onclick = () => { chUrgeReason(b.dataset.r); floatReasons(false); });
-      d.addEventListener('keydown', ev => { const k = ev.key.toLowerCase(); if(k === 'd') floatUrge(); else if(k === 's') chMain(); else if(k === 't') chPhone(); else if(k === 'v' && !ev.ctrlKey && !ev.metaKey) floatPaste(); });
+      d.addEventListener('keydown', ev => { const k = ev.key.toLowerCase(); if(k === 'd') floatUrge(); else if(k === 's') floatMain(); else if(k === 't') chPhone(); else if(k === 'v' && !ev.ctrlKey && !ev.metaKey) floatPaste(); });
       // Ctrl+V pencere seçiliyken de çalışsın: yapıştırılan metin doğrudan uygulanır (pano izni gerekmez)
       d.addEventListener('paste', ev => { const t = (ev.clipboardData && ev.clipboardData.getData('text') || '').trim(); if(t){ ev.preventDefault(); floatApply(t); } });
       pipWin.addEventListener('pagehide', () => { pipWin = null; renderSessCard(); });
@@ -4243,6 +4321,26 @@ async function floatPaste(){
     floatApply(t);
   }catch(e){ floatMsg('Panoya erişilemedi — pencereye tıklayıp Ctrl+V yap', true); }
 }
+// Ders ve telefon sorusu yüzen pencerenin içinde. Cevap verilene ya da vazgeçilene kadar sayacın yerini alır.
+function floatMain(){ fromFloat = true; try{ chMain(); } finally { fromFloat = false; } }
+let floatAskPhase = '';
+function floatAskEnd(){
+  if(!pipWin) return;
+  const q = pipWin.document.getElementById('fq'); if(!q || q.hidden) return;
+  q.hidden = true; q.parentNode.classList.remove('asking');
+  try{ pipWin.resizeTo(300, 170); }catch(e){}
+}
+function floatAsk(title, items, then){
+  const d = pipWin.document, q = d.getElementById('fq'); if(!q) return;
+  q.textContent = ''; floatAskPhase = ch.phase;
+  const h = d.createElement('div'); h.textContent = title; q.appendChild(h);
+  const add = (txt, cls, fn) => { const b = d.createElement('button'); b.textContent = txt; b.title = txt; b.className = cls; b.onclick = fn; q.appendChild(b); return b; };
+  items.forEach(([v, txt]) => add(txt, '', () => { floatAskEnd(); fromFloat = true; try{ then(v); } finally { fromFloat = false; } }));
+  add('Vazgeç', 'g', floatAskEnd);
+  q.hidden = false; q.parentNode.classList.add('asking');
+  try{ pipWin.resizeTo(300, Math.max(170, 90 + Math.ceil((items.length + 1) / 3) * 42)); }catch(e){}
+  q.querySelector('button').focus();
+}
 let floatRTimer = null;
 function floatReasons(on){
   if(!pipWin) return;
@@ -4269,6 +4367,7 @@ function renderFloat(){
   if(pipWin){
     const f = floatState(), d = pipWin.document, $ = id => d.getElementById(id);
     if(!$('fc')) return;
+    if(!$('fq').hidden && floatAskPhase !== ch.phase) floatAskEnd();   // sayaç ana pencereden başlatıldı/bitirildi
     d.body.style.background = f.bg;
     $('fl').textContent = f.label; $('fc').textContent = f.clock;
     $('ft').textContent = 'Bugün ' + fmtMin(f.S) + ' çalışma · ' + fmtMin(Math.max(0, f.B - telToday())) + ' mola' + (telToday() >= 1 ? ' · ' + fmtMin(telToday()) + ' tel' : '');
