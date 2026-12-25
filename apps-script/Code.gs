@@ -99,6 +99,8 @@ function doPost(e) {
   }
   // Yazma bitti; gelen kutusu temizliği başarısız olsa da cevap değişmez.
   try { inboxCleanup_(body); } catch (err) {}
+  // Widget özeti türetilmiş veri: yazılamazsa eşitleme yine başarılı sayılır.
+  try { withLock_(function () { writeWidget_(body); }); } catch (err) {}
   return json_({ ok: true });
 }
 
@@ -161,6 +163,56 @@ function inboxCleanup_(body) {
       if (ids[file.getId()] && !file.isTrashed()) file.setTrashed(true);
     }
   });
+}
+
+// ---------- Telefon widget'ı özeti (25 Ara 2026) ----------
+// Widget Drive bağlantısından en fazla 256 KB okuyabiliyor, sync dosyası bunu aştı. Her push'ta widget'ın
+// gösterdiği alanlar ayrı, küçük bir dosyaya yazılır. Panel bu dosyayı okumaz.
+const WIDGET_FILE_NAME = 'kontrol-paneli-widget.json';
+const PROP_WIDGET_ID = 'WIDGET_FILE_ID';
+
+function widgetData_(d) {
+  const deadlines = d.deadlines.filter(function (x) { return x && !x.done; })
+    .map(function (x) { return { id: x.id, title: x.title, date: x.date, type: x.type }; });
+  const triage = {};
+  deadlines.forEach(function (x) {
+    const list = d.triage && d.triage[x.id];
+    if (Array.isArray(list)) triage[x.id] = list.map(function (t) {
+      return { color: t.color, topic: String(t.topic).slice(0, 160) };
+    });
+  });
+  const courses = (Array.isArray(d.courses) ? d.courses : []).map(function (c) {
+    return { code: c.code, pri: c.pri, comps: (c.comps || []).map(function (k) {
+      return { n: k.n, w: k.w, date: k.date };
+    }) };
+  });
+  const focusLog = {};
+  Object.keys(d.focusLog || {}).sort().slice(-8).forEach(function (k) { focusLog[k] = d.focusLog[k]; });
+  const ch = d.chrono || {};
+  return {
+    deadlines: deadlines, triage: triage, courses: courses, focusLog: focusLog,
+    chrono: { phase: ch.phase, start: ch.start, day: ch.day, s: ch.s },
+    settings: { planOv: (d.settings && d.settings.planOv) || {} }
+  };
+}
+
+// Kilit altında çağrılır. Dosya silinmişse yenisi açılır (sync dosyasının aksine kaybolacak veri yok).
+function writeWidget_(body) {
+  const env = JSON.parse(body);
+  if (!env || !env.data || !Array.isArray(env.data.deadlines)) return;
+  const content = JSON.stringify({ data: widgetData_(env.data) });
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty(PROP_WIDGET_ID);
+  let file = null;
+  if (id) {
+    try { file = DriveApp.getFileById(id); } catch (err) {}
+    if (file && file.isTrashed()) file = null;
+  }
+  if (!file) {
+    props.setProperty(PROP_WIDGET_ID, DriveApp.createFile(WIDGET_FILE_NAME, content, MimeType.PLAIN_TEXT).getId());
+  } else if (file.getBlob().getDataAsString('UTF-8') !== content) {
+    file.setContent(content);
+  }
 }
 
 // ---------- Editörden elle çalıştırılanlar ----------
