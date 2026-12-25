@@ -1757,6 +1757,7 @@ function delTri(dlId, tid){
   sset('triage', triage); renderDeadlines(); renderToday();
 }
 const TRI_MARK = {r:'●', y:'◑', g:'○'};
+const PILL = {r:'Yok', y:'Yarım', g:'Hazır'};   // Sınavlar sekmesi ve quiz hazırlığındaki durum düğmesi
 const TRI_NAME = {r:'çalışılmadı', y:'kısmen oturdu', g:'oturdu'};
 function triPanel(d){
   const arr = triage[d.id] || [];
@@ -4009,7 +4010,10 @@ function quizTomorrow(){
     : deadlines.find(d=>dlType(d)==='quiz' && !d.done && daysLeft(d.date)===1 && codeOf(d.title)) || null;
 }
 function reviewsToday(){
-  const t = isoToday(), qz = quizTomorrow(), p = qz ? {e:qz, back:0} : planDay(t);
+  const t = isoToday(), qz = quizTomorrow(), tops = qz ? triage[qz.id] || [] : [];
+  // Quizin kendi konuları girilmişse liste odur (25 Ara): "dersin son 3 kalemi" çoğu zaman eski quizin konusu.
+  if(tops.length) return {exam:qz, items:[], topics:tops};
+  const p = qz ? {e:qz, back:0} : planDay(t);
   if(p){
     const k = examCode(p.e);
     const all = k ? reviews.filter(r=>!r.archived && normCode(r.course)===k).sort((a,b)=> qz ? b.id-a.id : a.id-b.id) : [];   // quiz son konulardan sorar: yeni kalem önce
@@ -4098,7 +4102,6 @@ function renderExamView(){
   const e = ex.find(d=>d.id===selExamId) || ex[0]; selExamId = e.id;
   const list = ex.map(d=>{ const n = daysLeft(d.date), on = d.id===e.id;
     return `<button type="button" class="v2-exi${on?' on':''}"${on?' aria-current="true"':''} onclick="pickExam(${d.id})"><span><b>${esc(d.title)}</b><small>${fmtShort(d.date)}</small></span><span class="v2-exn">${n===0?'bugün':n+'g'}</span></button>`; }).join('');
-  const PILL = {r:'Yok', y:'Yarım', g:'Hazır'};
   // Liste sırası sabit: dokununca satır yer değiştirmesin. Sıralama yalnızca plan/CTA için.
   const arr = triage[e.id] || [];
   const rows = arr.map(t=>{ const rest = topicRest(t.topic);
@@ -4127,6 +4130,15 @@ function renderTodayReviews(){
   const el = document.getElementById('todayReviews'); if(!el) return;
   const td = reviewsToday(), t = isoToday(), due = td.items.filter(r=>r.due<=t), done = td.items.length - due.length;
   const code = td.exam ? codeOf(td.exam.title) : '';
+  if(td.topics){
+    const left = td.topics.filter(x=>x.color!=='g').length;
+    el.innerHTML = `<h2>Quiz hazırlığı <span class="muted">· ${left ? left + ' konu' : 'hazır ✓'}</span></h2>
+      <div class="muted" style="padding:4px 0 8px;">${esc(td.exam.title)} yarın. Günün bloğundan sonra kısa bir hazırlık yeter.</div>`
+      + td.topics.map(x=>{ const rest = topicRest(x.topic);
+        return `<div class="v2-trow"><div class="v2-tt"><b>${esc(shortTopic(x.topic, 64))}</b>${rest ? `<span>${esc(rest)}</span>` : ''}</div>
+        <button type="button" class="v2-pill ${x.color}" onclick="cycleTri(${td.exam.id},${x.id})" aria-label="${esc(x.topic)}: ${PILL[x.color]}. Değiştirmek için dokun.">${PILL[x.color]}</button></div>`; }).join('');
+    return;
+  }
   const empty = done ? 'Bugünün tekrarı bitti ✓' : (code ? `${esc(code)}: bekleyen tekrar yok.` : 'Bugün tekrar yok.');
   el.innerHTML = `<h2>Tekrar <span class="muted">· ${due.length}${code ? ' · ' + (dlType(td.exam)==='quiz' ? 'yarınki quiz ' : 'bugünün dersi ') + esc(code) : ''}</span></h2>`
     + (code && dlType(td.exam)==='quiz' ? `<div class="muted" style="padding:4px 0 8px;">${esc(td.exam.title)} yarın. Günün bloğundan sonra kısa bir hazırlık yeter.</div>` : '')

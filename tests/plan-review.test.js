@@ -64,6 +64,14 @@ const J = (w, code) => JSON.parse(w.eval('JSON.stringify(' + code + ')'));
   check('quiz planı değiştirmez', J(Q.w, 'Object.values(planMap()).map(x=>x.e.id)').join() === J(A.w, 'Object.values(planMap()).map(x=>x.e.id)').join());
   check('deadline listesinde QUIZ etiketi', Q.w.document.querySelectorAll('#dlList .tag.quiz').length === 2);
   check('quizden önceki gün tekrar o dersten', J(Q.w, 'reviewsToday().items.map(x=>x.id)').join() === '4,3,2');
+  // Quizin kendi konuları girilmişse eski tekrar kalemleri yerine onlar
+  Q.w.eval("triage[9]=[{id:91,topic:'Kılcal basınç: eğri',color:'r'},{id:92,topic:'<b>Islatma</b>',color:'g'}]; renderToday()");
+  const box = () => Q.w.document.getElementById('todayReviews');
+  check('quizin konuları varsa liste onlar', J(Q.w, 'dueReviews().length') === 0 && /Quiz hazırlığı · 1 konu/.test(box().textContent) && box().querySelectorAll('.v2-trow').length === 2 && !/p4/.test(box().textContent));
+  check('quiz konusu metni kaçışlı', /<b>Islatma<\/b>/.test(box().textContent));
+  box().querySelector('.v2-pill').click();
+  check('quiz konusu Bugün kartından işaretlenir', J(Q.w, 'triage[9][0].color') === 'y' && /Yarım/.test(box().textContent));
+  Q.w.eval("delete triage[9]");
   check('kapatılmış gelecek sınav sayılmaz', J(Q.w, "(deadlines.push({id:11,title:'Finaller',date:'" + at(9) + "',type:'exam',done:true}), termExams().length)") === 4);
   check('kayıt türü saklandığı gibi durur', JSON.parse(Q.w.localStorage.getItem('deadlines')).find(d => d.id === 9).type === 'exam');
   Q.w.eval("deadlines.find(d=>d.id===1).date = '" + at(1) + "'");
