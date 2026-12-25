@@ -1873,10 +1873,11 @@ function chAskTag(){ courseAsk(chSwitchTag); }
 // Çalışırken ders değişirse o ana kadarki süre eski derse yazılır. Etiket boşsa süren bloğun tamamı seçilen derse gider.
 function chSwitchTag(t){
   if(t === ch.tag) return;
+  if(chOver()){ chCut(); return; }
   const e = chElapsed();
   if(ch.phase === 'study' && ch.tag && e >= 60){
     ch.s += e; chLog('study', e, ch.tag); creditFocus(e, ch.tag);
-    ch.run = (ch.run||0) + e; ch.su = 0; ch.ack = 0; ch.start = Date.now();
+    ch.run = (ch.run||0) + e; ch.su = 0; ch.ack = 0; ch.start = Date.now(); ch.dev = deviceId();
   }
   ch.tag = t; chSave(); chRender(); chLoop();
 }
@@ -2045,15 +2046,20 @@ const CH0 = () => ({phase:'idle', kind:'mola', start:null, day:ymd(), s:0, b:0, 
 // Kısa göz atma molası (≤ MICRO_BREAK sn) çalışma bloğunu bölmez: önerilen mola bloğun toplamına göre hesaplanır.
 // Umut (27 Kas): 40 dk + 2 dk telefon + 20 dk sonra 5 değil 15 dk mola önerilmeli. ch.run = son gerçek moladan beri çalışma.
 const MICRO_BREAK = 180;
-let ch = sget('chrono', null) || CH0();
-if(ch.day !== ymd()) ch = CH0();
-['u','su'].forEach(k => { if(typeof ch[k] !== 'number') ch[k] = 0; });
-if(typeof ch.lam !== 'number') ch.lam = -1;
-if(typeof ch.tag !== 'string') ch.tag = '';
-if(typeof ch.bl !== 'number') ch.bl = 10;
-if(typeof ch.auto !== 'boolean') ch.auto = true;
-if(typeof ch.ls !== 'number') ch.ls = 0;
-if(ch.mode !== 'aktif' && ch.mode !== 'pasif') ch.mode = 'aktif';
+// Kayıtlı sayacı okur. Dünden kalan durum sıfırlanır; tek istisna bu cihazda açık unutulmuş çalışma,
+// onu chAuto kendi gününe yazar (25 Ara; eskiden panel kapalıyken gün değişirse o blok kayboluyordu).
+function chLoad(){
+  let c = sget('chrono', null) || CH0();
+  if(c.day !== ymd() && !(c.phase === 'study' && c.start && c.dev === deviceId())){ const cut = c.cut; c = CH0(); if(cut) c.cut = cut; }
+  ['u','su','ls'].forEach(k => { if(typeof c[k] !== 'number') c[k] = 0; });
+  if(typeof c.lam !== 'number') c.lam = -1;
+  if(typeof c.tag !== 'string') c.tag = '';
+  if(typeof c.bl !== 'number') c.bl = 10;
+  if(typeof c.auto !== 'boolean') c.auto = true;
+  if(c.mode !== 'aktif' && c.mode !== 'pasif') c.mode = 'aktif';
+  return c;
+}
+let ch = chLoad();
 let chTimer = null;
 
 function chSave(){ sset('chrono', ch); }
@@ -2073,9 +2079,10 @@ function chSetTag(){ ch.tag = document.getElementById('chTag').value.trim(); chS
 // [ÖZELLİK 5] Mod değişimi: çalışırken basılırsa o ana kadarki süre eski moda yazılır, sonrası yenisine
 function chSetMode(m){
   if(ch.mode === m) return;
+  if(chOver()){ chCut(); return; }
   if(ch.phase === 'study'){
     const e = chElapsed();
-    if(e >= 60){ ch.s += e; chLog('study', e, ch.tag); creditFocus(e, ch.tag); ch.start = Date.now(); }
+    if(e >= 60){ ch.s += e; chLog('study', e, ch.tag); creditFocus(e, ch.tag); ch.start = Date.now(); ch.ack = 0; ch.dev = deviceId(); }
   }
   ch.mode = m; chSave(); chRender(); renderToday();
 }
@@ -2179,8 +2186,9 @@ function chManual(kind){
 function chMain(){
   // Boştan çalışmaya geçişte önce ders ve telefon taahhüdü; seçim yapılınca aynı fonksiyon kaldığı yerden devam eder
   if(ch.phase === 'idle' && !phoneOk){ startAsk(() => { if(ch.phase !== 'idle') return; phoneOk = true; try{ chMain(); } finally { phoneOk = false; } }); return; }
+  if(chOver()){ chCut(); return; }
   const e = chElapsed(); let askTag = false;
-  if(ch.phase === 'idle'){ ch.phase='study'; ch.su=0; ch.start=Date.now(); ch.ack=0; if(settings.floatAuto !== false && !floatOpen()) openFloat(); }
+  if(ch.phase === 'idle'){ ch.phase='study'; ch.su=0; ch.start=Date.now(); ch.ack=0; ch.dev=deviceId(); delete ch.cut; if(settings.floatAuto !== false && !floatOpen()) openFloat(); }
   else if(ch.phase === 'study'){
     ch.s += e; chLog('study', e, ch.tag); creditFocus(e, ch.tag);
     ch.run = (ch.run || 0) + e; ch.ls = ch.run;
@@ -2195,13 +2203,14 @@ function chMain(){
     const wasTel = ch.kind === 'tel';
     chEndTel(e);
     if(ch.kind === 'yemek' || (e > MICRO_BREAK && !wasTel)){ ch.run = 0; ch.nb = (ch.nb || 0) + 1; }   // gerçek mola: yeni blok
-    ch.phase='study'; ch.su=0; ch.lam=-1; ch.start=Date.now(); ch.ack=0;
+    ch.phase='study'; ch.su=0; ch.lam=-1; ch.start=Date.now(); ch.ack=0; ch.dev=deviceId();
     if(!ch.tag) askTag = true;
   }
   chSave(); chRender(); chLoop();
   if(askTag) chAskTag();      // moladan derssiz dönüş: sayaç hemen işler, ders sonradan seçilir
 }
 function chFinish(){
+  if(chOver()){ chCut(); return; }
   const e = chElapsed();
   if(ch.phase === 'study'){ ch.s += e; chLog('study', e, ch.tag); creditFocus(e, ch.tag); }
   else if(ch.phase === 'break'){
@@ -2219,6 +2228,7 @@ function chFinish(){
 // Önce dürtü kaydı (y:1 = yenildi, direnilen dürtüden ayrılsın; sebep çipleri yine sorulur), sonra telefon molası.
 function chPhone(){
   if(ch.phase !== 'study') return;
+  if(chOver()){ chCut(); return; }
   chUrge();
   const L = urgeLog[ymd()]; if(L && L.length){ L[L.length-1].y = 1; sset('urgeLog', urgeLog); }
   urgeAckUntil = 0;
@@ -2261,6 +2271,7 @@ function chReset(){
   }
   chResetArm = 0;
   if(btn) btn.textContent = 'Sayacı sıfırla';
+  if(chOver()) chCut();
   if(ch.phase === 'study'){ const e = chElapsed(); if(e >= 60) creditFocus(e, ch.tag); }
   const keepTag = ch.tag, keepBl = chKeepBl(), keepAuto = ch.auto;
   ch = CH0(); ch.tag = keepTag; ch.bl = keepBl; ch.auto = keepAuto;
@@ -2300,14 +2311,74 @@ function overWeek(){
 
 // Gece yarısı: dünün bloğu düne yazılır, açık seans yeni günde kaldığı yerden sürer
 function chRollDay(prevKey){
-  const e = chElapsed();
-  if(ch.phase === 'study' && e >= 60) creditFocus(e, ch.tag, prevKey);
+  if(ch.day === ymd()) return;                          // chAuto günü zaten çevirdi
+  if(chOver() && ch.dev === deviceId()) return;         // açık unutulmuş: chAuto sınırla yazar
+  const study = ch.phase === 'study', e = study ? Math.min(chElapsed(), Math.max(0, chCap())) : chElapsed();
+  if(study && e >= 60) creditFocus(e, ch.tag, prevKey);
   const keepTag = ch.tag, keepBl = chKeepBl(), keepAuto = ch.auto, ph = ch.phase, kind = ch.kind === 'tel' ? 'mola' : ch.kind;
-  ch = CH0(); ch.tag = keepTag; ch.bl = keepBl; ch.auto = keepAuto;
-  if(ph !== 'idle'){ ch.phase = ph; ch.kind = kind; ch.start = Date.now(); }
+  const ack = (ch.ack||0) - e, dev = ch.dev, cut = ch.cut;
+  ch = CH0(); ch.tag = keepTag; ch.bl = keepBl; ch.auto = keepAuto; if(cut) ch.cut = cut;
+  if(ph !== 'idle'){ ch.phase = ph; ch.kind = kind; ch.start = Date.now(); if(dev) ch.dev = dev; }
+  if(study) ch.ack = ack;                               // 3 saat gece yarısında baştan başlamasın (eksi olabilir)
   chSave(); chLoop(); chRender();
 }
-function chLoop(){ if(chTimer) clearInterval(chTimer); if(ch.phase !== 'idle') chTimer = setInterval(chRender, 1000); scheduleBreakAlarm(); }
+function chLoop(){ if(chTimer) clearInterval(chTimer); if(ch.phase !== 'idle') chTimer = setInterval(chTick, 1000); scheduleBreakAlarm(); }
+function chTick(){ chRender(); chAuto(); }
+
+// ---------- Açık unutulan sayaç kendisi durur ----------
+// Umut (25 Ara): "hâlâ çalışıyor musun?" sorusu STUDY_GRACE dk cevapsız kalırsa sayaç durur; son onaydan
+// (yoksa başlangıçtan) sonra en fazla STUDY_CHECK dk yazılır. Panel o sırada kapalı ya da bilgisayar uykudaysa
+// aynı sınır açılışta uygulanır. Gerçek süre sonradan karttan düzeltilebilir (chCutFix).
+// Kendiliğinden yalnızca sayacı başlatan cihaz (ch.dev) durdurur, önce buluta bakar: eski kopyası olan öteki cihaz
+// çoktan bitmiş bloğu ikinci kez yazmasın (merge3 sayılarda büyük olanı tutar).
+const chCap = () => (ch.ack||0) + STUDY_CHECK*60;
+function chOver(){ return ch.phase === 'study' && !!ch.start && chElapsed() >= chCap() + STUDY_GRACE*60; }
+let chAutoBusy = false;
+async function chAuto(){
+  const due = () => ch.phase === 'study' && ch.dev === deviceId() && (chOver() || ch.day !== ymd());
+  if(chAutoBusy || !due()) return;
+  chAutoBusy = true;
+  try{
+    if(syncUrl()) await Promise.race([pullSync(true), new Promise(r => setTimeout(r, 15000))]);
+    if(!due()) return;
+    const st = sget('chrono', null);
+    if(st && st.start !== ch.start){ applyRemote({}); return; }      // öteki sekme önce davrandı
+    if(chOver()){ chCut(); beep(2); notify('Sayaç durdu', 'Cevap gelmedi. ' + fmtMin(cutMin(ch.cut)) + ' yazıldı, yanlışsa Bugün\'den düzelt.'); }
+    else chRollDay(ch.day);
+  }finally{ chAutoBusy = false; }
+}
+const cutMin = c => c.seg.reduce((a, x) => a + x.m, 0);
+function chCut(){
+  const seg = [], end = ch.start + Math.max(0, chCap())*1000, tag = ch.tag, today = ymd(); let sToday = 0;
+  for(let from = ch.start; from < end; ){
+    const d = new Date(from), to = Math.min(end, new Date(d.getFullYear(), d.getMonth(), d.getDate()+1).getTime()), k = ymd(d);
+    const sec = Math.round((to-from)/1000), m = Math.round(sec/60);
+    if(m){ creditFocus(sec, tag, k); seg.push({k, m}); if(k === today) sToday = sec; }
+    from = to;
+  }
+  const cut = {g:tag, md:ch.mode, ph:ch.ph||'', seg};
+  if(ch.day !== today){ const o = ch; ch = CH0(); ch.tag = tag; ch.bl = o.bl; ch.auto = o.auto; ch.mode = o.mode; }
+  if(sToday){ ch.s += sToday; chLog('study', sToday, tag); }
+  ch.phase='idle'; ch.kind='mola'; ch.start=null; ch.su=0; ch.lam=-1; ch.run=0; ch.ack=0; ch.cut=cut;
+  chSave(); chLoop(); chRender();
+}
+// Kendiliğinden yazılan süreyi gerçeğiyle değiştirir: fark focusLog, tagLog, modeLog ve phoneLog'a birlikte işlenir.
+function chCutFix(min){
+  const c = ch.cut; if(!c || !Number.isFinite(min)) return;
+  let d = Math.max(0, Math.min(960, Math.round(min))) - cutMin(c);
+  const add = (k, m) => {
+    const p = (o, f) => { o[f] = Math.max(0, (o[f]||0) + m); };
+    p(focusLog, k); sset('focusLog', focusLog);
+    if((c.g||'').trim()){ tagLog[k] = tagLog[k] || {}; p(tagLog[k], c.g.trim()); sset('tagLog', tagLog); }
+    modeLog[k] = modeLog[k] || {aktif:0, pasif:0}; p(modeLog[k], c.md === 'pasif' ? 'pasif' : 'aktif'); sset('modeLog', modeLog);
+    if(c.ph){ p(phoneRec(k, c.ph), 'min'); sset('phoneLog', phoneLog); }
+    if(k === ymd()){ ch.s = Math.max(0, ch.s + m*60); const l = ch.log.find(x => x.t === 'study'); if(l) l.d = Math.max(0, l.d + m*60); }
+  };
+  if(d > 0 && c.seg.length) add(c.seg[c.seg.length-1].k, d);
+  for(let i = c.seg.length-1; i >= 0 && d < 0; i--){ const m = Math.min(c.seg[i].m, -d); add(c.seg[i].k, -m); d += m; }
+  chCutOk(); renderToday();
+}
+function chCutOk(){ delete ch.cut; chSave(); chRender(); }
 
 // Mola alarmı saniyelik chRender döngüsüne bağlıydı. Sekme arka plana düşünce
 // Chrome timer'ları dakikada bire indiriyor, yani alarm tam da yakalaması gereken
@@ -2317,6 +2388,7 @@ function chLoop(){ if(chTimer) clearInterval(chTimer); if(ch.phase !== 'idle') c
 let breakAlarmTimer = null, breakAlarm2Timer = null, studyCheckTimer = null;
 const BREAK_NAG = 10;          // limit aşıldıktan bu kadar dk sonra ikinci uyarı (25 Kas'ta 80+ dk'lık molalar fark edilmeden uzadı)
 const STUDY_CHECK = 180;       // sayaç bu kadar dk kesintisiz "çalışma"da kalırsa sorulur (8 ve 13 Kas: 19 saatlik açık unutulmuş sayaç)
+const STUDY_GRACE = 15;        // soru bu kadar dk cevapsız kalırsa sayaç kendisi durur
 function cancelBreakAlarm(){ if(breakAlarmTimer){ clearTimeout(breakAlarmTimer); breakAlarmTimer = null; }
   if(breakAlarm2Timer){ clearTimeout(breakAlarm2Timer); breakAlarm2Timer = null; }
   if(studyCheckTimer){ clearTimeout(studyCheckTimer); studyCheckTimer = null; } }
@@ -2325,7 +2397,8 @@ function scheduleBreakAlarm(){
   if(ch.phase === 'study' && ch.start){
     const at = ch.start + ((ch.ack||0) + STUDY_CHECK*60)*1000 - Date.now();
     if(at > 0) studyCheckTimer = setTimeout(()=>{ studyCheckTimer = null; if(ch.phase !== 'study') return;
-      beep(2); notify('Sayaç '+Math.round(STUDY_CHECK/60)+' saattir açık', 'Hâlâ çalışıyor musun? Değilsen panelden bitir, yoksa bu süre çalışma sayılır.'); renderSessCard(); }, at);
+      beep(2); notify('Sayaç '+Math.round(STUDY_CHECK/60)+' saattir açık', 'Hâlâ çalışıyor musun? '+STUDY_GRACE+' dk içinde cevap vermezsen sayaç durur.'); renderSessCard();
+      if(pipWin) floatAsk('Hâlâ çalışıyor musun?', [['1','Evet, devam'],['0','Bitir']], v => v === '1' ? chLongOk() : chFinish()); }, at);
     return;
   }
   if(ch.phase !== 'break' || ch.kind === 'yemek' || !ch.start) return;
@@ -3569,7 +3642,7 @@ function importData(ev){
     Object.entries(dump).forEach(([k,v])=>{ if(v!==null) sset(k,v); });
     deadlines=sget('deadlines',[]); schedule=sget('schedule',[]); focusLog=sget('focusLog',{}); tagLog=sget('tagLog',{}); urgeLog=sget('urgeLog',{}); breakLog=sget('breakLog',{}); pauseLog=sget('pauseLog',{}); telLog=sget('telLog',{}); sleepLog=sget('sleepLog',{}); modeLog=sget('modeLog',{}); fixLog=sget('fixLog',[]); phoneLog=sget('phoneLog',{}); calibLog=sget('calibLog',[]); tierLog=sget('tierLog',{}); reviews=sget('reviews',[]); mistakes=sget('mistakes',[]); triage=sget('triage',{}); planLog=sget('planLog',{}); courses=sget('courses',[]); gpaBase=Object.assign(GB0(),sget('gpaBase',{})||{}); settings=Object.assign({},SET0,sget('settings',{})||{}); renderSettings(); renderCourses();
     prio=sget('prio',null)||PRIO0(); if(!Array.isArray(prio.items)||prio.items.length!==3) prio=PRIO0(); prio.items.forEach(x=>{if(typeof x.w!=='string')x.w='';}); prioRoll();
-    ch=sget('chrono',null)||CH0(); if(ch.day!==ymd()) ch=CH0(); chLoop(); chRender();
+    ch=chLoad(); chLoop(); chRender();
     normalizePlans();
     renderDeadlines(); renderSchedule(); renderReviews(); renderMistakes(); renderTierBox(); renderPrio(); renderToday(); renderReview(); tickClock(); checkBackup();
     alert('Yedek geri yüklendi.');
@@ -3636,7 +3709,7 @@ function applyRemote(d){
   deadlines=sget('deadlines',[]); schedule=sget('schedule',[]);
   focusLog=sget('focusLog',{}); tagLog=sget('tagLog',{}); urgeLog=sget('urgeLog',{}); breakLog=sget('breakLog',{}); pauseLog=sget('pauseLog',{}); telLog=sget('telLog',{}); sleepLog=sget('sleepLog',{}); modeLog=sget('modeLog',{}); fixLog=sget('fixLog',[]); phoneLog=sget('phoneLog',{}); calibLog=sget('calibLog',[]); tierLog=sget('tierLog',{}); reviews=sget('reviews',[]); mistakes=sget('mistakes',[]); triage=sget('triage',{}); planLog=sget('planLog',{}); courses=sget('courses',[]); gpaBase=Object.assign(GB0(),sget('gpaBase',{})||{}); settings=Object.assign({},SET0,sget('settings',{})||{}); renderSettings(); renderCourses();
   prio=sget('prio',null)||PRIO0(); if(!Array.isArray(prio.items)||prio.items.length!==3) prio=PRIO0(); prio.items.forEach(x=>{if(typeof x.w!=='string')x.w='';}); prioRoll();
-  ch=sget('chrono',null)||CH0(); if(ch.day!==ymd()) ch=CH0(); ch.u=ch.u||0; ch.su=ch.su||0; ch.bl=ch.bl||10; if(typeof ch.lam!=='number') ch.lam=-1; if(typeof ch.tag!=='string') ch.tag=''; if(typeof ch.auto!=='boolean') ch.auto=true; ch.ls=ch.ls||0; if(ch.mode!=='aktif'&&ch.mode!=='pasif') ch.mode='aktif';
+  ch=chLoad();
   normalizePlans();
   renderDeadlines(); renderSchedule(); renderReviews(); renderMistakes(); renderTierBox(); renderPrio(); renderToday(); renderReview(); chLoop(); chRender(); checkBackup();
 }
@@ -4224,12 +4297,12 @@ function dayPause(k){
   if(pauseLog[k] != null) return {m: pauseLog[k]/60, est:false};
   const arr = breakLog[k] || []; return {m: arr.reduce((a,b)=>a + (b.tot||0), 0), est: k < PAUSE_START};
 }
-function chLongOk(){ ch.ack = chElapsed(); chSave(); scheduleBreakAlarm(); renderSessCard(); }
+function chLongOk(){ if(ch.phase !== 'study') return; ch.ack = chElapsed(); ch.dev = deviceId(); floatAskEnd(); chSave(); scheduleBreakAlarm(); renderSessCard(); }
 // Açık unutulan sayaç: yalnızca Umut'un söylediği kadar çalışma sayılır
 function chFinishAs(min){
   if(ch.phase !== 'study') return;
   const e = chElapsed(), keep = Math.max(0, Math.min(e, Math.round((min||0)*60)));
-  ch.start = Date.now() - keep*1000; ch.ack = 0;
+  ch.start = Date.now() - keep*1000; ch.ack = keep;
   chFinish();
 }
 function renderSessCard(){
@@ -4258,9 +4331,16 @@ function renderSessCard(){
   const askHtml = longAsk ? `<div class="v2-ask" role="alert"><b>Sayaç ${fmtMin(e/60)} kesintisiz çalışma diyor. Hâlâ çalışıyor musun?</b>
       <div class="v2-askr"><button type="button" class="btn ghost" onclick="chLongOk()">Evet, devam</button>
       <label>Hayır, gerçekte <input id="longMin" type="number" min="0" max="${Math.floor(e/60)}" value="${Math.min(Math.floor(e/60), settings.focus||90)}" inputmode="numeric" aria-label="Gerçekte çalışılan dakika"> dk çalıştım</label>
-      <button type="button" class="btn" onclick="chFinishAs(+document.getElementById('longMin').value)">Bitir</button></div></div>` : '';
+      <button type="button" class="btn" onclick="chFinishAs(+document.getElementById('longMin').value)">Bitir</button></div>
+      <span style="font-size:13px;">Cevap vermezsen sayaç ${STUDY_GRACE} dk içinde kendisi durur, onaysız süreden en fazla ${fmtMin(STUDY_CHECK)} yazılır.</span></div>` : '';
+  const cut = ch.phase === 'idle' && ch.cut && Array.isArray(ch.cut.seg) ? ch.cut : null;
+  // Kart yazılırken yeniden çizilmesin: boşta chRender saniyede bir çalışmaz, input değeri korunur
+  const cutHtml = cut ? `<div class="v2-ask" role="status"><b>Sayaç açık kalmıştı, kendisi durdu. ${fmtMin(cutMin(cut))}${cut.g ? ' ' + esc(cut.g) : ''} yazıldı.</b>
+      <div class="v2-askr"><button type="button" class="btn ghost" onclick="chCutOk()">Doğru</button>
+      <label>Gerçekte <input id="cutMin" type="number" min="0" max="960" value="${cutMin(cut)}" inputmode="numeric" aria-label="Gerçekte çalışılan dakika"> dk çalıştım</label>
+      <button type="button" class="btn" onclick="chCutFix(parseInt(document.getElementById('cutMin').value,10))">Düzelt</button></div></div>` : '';
   const btn = ch.phase === 'idle' ? 'Başlat' : ch.phase === 'study' ? 'Mola ver' : 'Devam et';
-  el.innerHTML = `<div class="v2-sess${over ? ' over' : ''}">${askHtml}
+  el.innerHTML = `<div class="v2-sess${over ? ' over' : ''}">${askHtml}${cutHtml}
     <div class="v2-sh"><span class="v2-eb">Bugün çalışma / mola</span>${state}</div>
     <div class="v2-sn"><div><b>${fmtMin(S)}</b><span>çalışma</span></div><div class="p"><b>${fmtMin(Math.max(0, B - telToday()))}</b><span>mola${urgeToday().y ? ' · +' + fmtMin(telToday()) + ' telefon (' + urgeToday().y + ' kez)' : ''}</span></div>
       <div><b>${ver == null ? '—' : '%' + ver}</b><span>verim</span></div></div>
