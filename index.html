@@ -8,7 +8,8 @@
 <meta name="theme-color" content="#F3F1EC">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" href="logo-192.png">
+<link rel="apple-touch-icon" href="logo-dolu-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -2097,7 +2098,7 @@ async function notify(title, body){
   try{
     if(!('Notification' in window) || Notification.permission !== 'granted') return;
     const reg = navigator.serviceWorker ? await navigator.serviceWorker.getRegistration() : null;
-    if(reg && reg.showNotification) reg.showNotification(title, {body, tag:'kp-mola', icon:'icon-192.png', renotify:true});
+    if(reg && reg.showNotification) reg.showNotification(title, {body, tag:'kp-mola', icon:'logo-192.png', renotify:true});
     else new Notification(title, {body});
   }catch(e){}
 }

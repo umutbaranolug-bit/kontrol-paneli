@@ -22,7 +22,7 @@ Umut'un kişisel çalışma paneli: günlük öncelikler, deadline geri sayımı
 | `analiz.html` | Salt okunur analiz paneli (ısı haritası, haftalık trend, ders↔kredi, dürtü/uyku/telefon/kalibrasyon grafikleri). localStorage'dan okur, hiçbir anahtara yazmaz, sync'e karışmaz. Kendi `get()` ve `esc()` kopyası var. |
 | `sw.js` | Service worker (aşağıda). |
 | `manifest.json` | PWA manifesti: `standalone`, `portrait`, `start_url`/`scope` `./`, tema `#F3F1EC` (v2 açık tema). |
-| `icon-192.png`, `icon-512.png` | PWA ikonları. |
+| `logo-192.png`, `logo-512.png` | PWA ikonları (köşeleri yuvarlak, şeffaf). `logo-dolu-*` aynı logonun köşesiz hali: Android `maskable` ve iOS. Logo değişince dosya adını da değiştir; kurulu uygulama aynı adla gelen yeni ikonu almayabilir. |
 | `apps-script/Code.gs` | Sync backend'inin (Google Apps Script) **referans kopyası**. Push ile deploy olmaz; çalışan sürüm Google'daki Apps Script projesidir (bkz. [Sync](#sync-google-apps-script--drive)). Uygulamanın parçası değil, `SHELL`'e eklenmez. |
 | `tests/` | jsdom testleri (bkz. [Testler](#testler)). Uygulamanın parçası değil, `SHELL`'e eklenmez. |
 
